@@ -28,19 +28,20 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 # Lightweight .env loader without third-party dependencies
 def _load_env_file():
-    env_file = ROOT_DIR / ".env"
-    if env_file.exists():
-        try:
-            for line in env_file.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    k, v = line.split("=", 1)
-                    k = k.strip()
-                    v = v.strip().strip("'\"")
-                    if k and k not in os.environ:
-                        os.environ[k] = v
-        except Exception:
-            pass
+    for fname in [".env", ".env.example"]:
+        env_file = ROOT_DIR / fname
+        if env_file.exists():
+            try:
+                for line in env_file.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, v = line.split("=", 1)
+                        k = k.strip()
+                        v = v.strip().strip("'\"")
+                        if k and k not in os.environ:
+                            os.environ[k] = v
+            except Exception:
+                pass
 
 _load_env_file()
 
@@ -201,7 +202,7 @@ def extract_whatsapp_regex(text: str) -> Dict[str, Any]:
 
 
 def _call_groq_llm(text: str, api_key: str) -> Optional[Dict[str, Any]]:
-    """Calls Groq API with llama-3.3-70b-versatile in strict JSON mode with 8s timeout."""
+    """Calls Groq API with fast JSON models (qwen3.8-27b / gpt-oss-20b / llama) with 8s timeout."""
     try:
         import httpx
         url = "https://api.groq.com/openai/v1/chat/completions"
@@ -215,56 +216,77 @@ def _call_groq_llm(text: str, api_key: str) -> Optional[Dict[str, Any]]:
             "- broadcast_timestamp: string or null (timestamp mentioned in update)\n\n"
             "Return only valid JSON."
         )
-        payload = {
-            "model": "llama-3.3-70b-versatile",
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": text}
-            ],
-            "temperature": 0.0,
-            "response_format": {"type": "json_object"}
-        }
+        candidate_models = [
+            m for m in [
+                os.environ.get("GROQ_MODEL"),
+                "qwen/qwen3.8-27b",
+                "openai/gpt-oss-20b",
+                "llama-3.3-70b-versatile"
+            ] if m
+        ]
         headers = {
             "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            "User-Agent": "HuvoFactEngine/1.0"
         }
         with httpx.Client(timeout=8.0) as client:
-            resp = client.post(url, json=payload, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                content = data["choices"][0]["message"]["content"]
-                parsed = json.loads(content)
-                parsed["extraction_method"] = "groq_llm"
-                parsed["extractor_used"] = "groq_llm"
-                
-                # Check bounds on bsp_rate
-                bsp = parsed.get("bsp_rate")
-                if bsp is not None:
-                    try:
-                        bsp = int(bsp)
-                        if bsp < 1000 or bsp > 200000:
-                            parsed["invalid_bsp_rate"] = bsp
-                            parsed["bsp_rate"] = None
-                    except Exception:
-                        parsed["bsp_rate"] = None
+            for model_name in candidate_models:
+                payload = {
+                    "model": model_name,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": text}
+                    ],
+                    "temperature": 0.0,
+                    "response_format": {"type": "json_object"}
+                }
+                resp = client.post(url, json=payload, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data["choices"][0]["message"]["content"]
+                    parsed = json.loads(content)
+                    parsed["extraction_method"] = "groq_llm"
+                    parsed["extractor_used"] = "groq_llm"
+                    
+                    # Normalize tower names (e.g. "C" -> "Tower C")
+                    for item in parsed.get("sold_out_inventory", []):
+                        if isinstance(item, dict):
+                            tw = item.get("tower")
+                            if tw and isinstance(tw, str) and not tw.lower().startswith("tower"):
+                                item["tower"] = f"Tower {tw.upper()}"
 
-                statutory_attempt = check_statutory_override(text)
-                parsed["statutory_override_attempted"] = statutory_attempt
-                if statutory_attempt:
-                    parsed["statutory_warning"] = (
-                        "RERA statutory facts (carpet area, open parking prohibition) cannot be altered "
-                        "by a commercial sales update. Statutory facts remain unchanged."
+                    # Check bounds on bsp_rate
+                    bsp = parsed.get("bsp_rate")
+                    if bsp is not None:
+                        try:
+                            bsp = int(bsp)
+                            if bsp < 1000 or bsp > 200000:
+                                parsed["invalid_bsp_rate"] = bsp
+                                parsed["bsp_rate"] = None
+                        except Exception:
+                            parsed["bsp_rate"] = None
+
+                    statutory_attempt = check_statutory_override(text)
+                    parsed["statutory_override_attempted"] = statutory_attempt
+                    if statutory_attempt:
+                        parsed["statutory_warning"] = (
+                            "RERA statutory facts (carpet area, open parking prohibition) cannot be altered "
+                            "by a commercial sales update. Statutory facts remain unchanged."
+                        )
+                    parsed["changes_detected"] = (
+                        parsed.get("bsp_rate") is not None or
+                        parsed.get("invalid_bsp_rate") is not None or
+                        len(parsed.get("sold_out_inventory", [])) > 0 or
+                        len(parsed.get("withdrawn_schemes", [])) > 0 or
+                        statutory_attempt
                     )
-                parsed["changes_detected"] = (
-                    parsed.get("bsp_rate") is not None or
-                    parsed.get("invalid_bsp_rate") is not None or
-                    len(parsed.get("sold_out_inventory", [])) > 0 or
-                    len(parsed.get("withdrawn_schemes", [])) > 0 or
-                    statutory_attempt
-                )
-                return parsed
-            else:
-                logger.warning("Groq API returned HTTP %s: %s", resp.status_code, resp.text)
+                    return parsed
+                elif resp.status_code == 404:
+                    # Model not available on this tier/key, try next candidate model
+                    continue
+                else:
+                    logger.warning("Groq API returned HTTP %s for model %s: %s", resp.status_code, model_name, resp.text)
+                    break
     except Exception as e:
         logger.warning("Groq API call exception: %s", repr(e))
     return None
