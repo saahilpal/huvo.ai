@@ -87,11 +87,25 @@ def test_recompile_endpoint():
     assert duration_ms < 1500.0, f"Recompile took {duration_ms}ms, expected < 1500ms"
     data = resp.json()
     assert data["active_bsp_rate_sqft"] == 8900
+    assert "extractor_used" in data
+    assert "extraction_ms" in data
 
     # Verify updated unit pricing
     p_resp = client.get("/api/v1/projects/PRJ-GGM-79/units/TOW-B-3BHK-LUX/pricing")
     u_data = p_resp.json()["unit"]
     assert u_data["pricing"]["bsp_rate_sqft"] == 8900
+
+
+def test_recompile_with_bulletin_text_alias():
+    resp = client.post(
+        "/api/v1/projects/PRJ-GGM-79/recompile",
+        json={"bulletin_text": "BSP is now 9200/sqft for all towers."}
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["active_bsp_rate_sqft"] == 9200
+    assert data["extractor_used"] in ["regex_fallback", "groq_llm", "cache"]
+    assert data["extraction_ms"] >= 0
 
 
 def test_run_audit_endpoint():

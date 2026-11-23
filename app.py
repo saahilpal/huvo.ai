@@ -5,6 +5,7 @@ and a 20-question automated RERA compliance benchmark in <50ms.
 """
 
 import os
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Dict, Any, Optional
 from pydantic import BaseModel, Field
@@ -91,7 +92,9 @@ async def generic_exception_handler(request: Request, exc: Exception):
 
 
 class RecompileRequest(BaseModel):
-    whatsapp_text: str = Field(..., description="Raw text of the live WhatsApp sales circular")
+    whatsapp_text: Optional[str] = Field(None, description="Raw text of the price & inventory bulletin")
+    bulletin_text: Optional[str] = Field(None, description="Alias for price & inventory update text")
+    update_text: Optional[str] = Field(None, description="Alias for price & inventory update text")
 
 
 class AuditRequest(BaseModel):
@@ -168,30 +171,111 @@ def recompile_project(
     project_id: Optional[str] = "PRJ-GGM-79",
     payload: RecompileRequest = None
 ):
-    """Recompiles canonical facts with updated live WhatsApp broadcast text in <1.5s."""
-    # Support project_id from path or default
-    if not payload or not payload.whatsapp_text.strip():
+    """Recompiles canonical facts with updated live price & inventory bulletin in <1.5s."""
+    # 1. Project existence check
+    project = store.get_project(project_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PROJECT_NOT_FOUND",
+                "message": f"Project '{project_id}' was not found in the ground-truth store.",
+                "actionable_remedy": "Select an available project such as PRJ-GGM-79 or PRJ-NOI-150."
+            }
+        )
+
+    # 2. Extract and check raw text
+    raw_text = ""
+    if payload:
+        raw_text = (payload.whatsapp_text or payload.bulletin_text or payload.update_text or "").strip()
+
+    # Rule 1: Empty / whitespace-only update check
+    if not raw_text:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
                 "status": "error",
-                "error_code": "ERR_EMPTY_WHATSAPP_TEXT",
-                "message": "WhatsApp broadcast text cannot be empty.",
-                "actionable_remedy": "Provide non-empty 'whatsapp_text' in the JSON body."
+                "error_code": "ERR_EMPTY_UPDATE",
+                "message": "Enter a price or inventory update before applying.",
+                "actionable_remedy": "Enter a non-empty rate revision or inventory notice."
             }
         )
-    
+
+    # Rule 2: Oversized input / paste bomb check (capped at 2,000 characters)
+    if len(raw_text) > 2000:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PAYLOAD_TOO_LARGE",
+                "message": f"Update text ({len(raw_text)} characters) exceeds maximum limit of 2,000 characters.",
+                "actionable_remedy": "Shorten the bulletin text to under 2,000 characters."
+            }
+        )
+
     try:
-        updated = store.recompile_project(project_id, payload.whatsapp_text)
+        updated = store.recompile_project(project_id, raw_text)
+
+        # Rule 3: Absurd or negative rates check (e.g. < ₹1,000 or > ₹2,00,000)
+        if updated.get("invalid_bsp_rate") is not None:
+            invalid_rate = updated["invalid_bsp_rate"]
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "status": "error",
+                    "error_code": "ERR_INVALID_PRICE_RANGE",
+                    "message": f"Rate ₹{invalid_rate:,}/sq ft is outside valid real estate range (₹1,000 to ₹2,00,000/sq ft).",
+                    "actionable_remedy": "Check the price per sq ft for typos before applying."
+                }
+            )
+
+        # Rule 5: Gibberish / unrelated text (no recognized price, scheme, or inventory change)
+        if not updated.get("changes_detected") and not updated.get("statutory_override_blocked"):
+            return {
+                "status": "no_change",
+                "notice_code": "NO_CHANGES_DETECTED",
+                "message": "No recognizable price revision, scheme withdrawal, or inventory status detected in the provided text. Existing facts remain unchanged.",
+                "project_id": project_id,
+                "active_bsp_rate_sqft": project["active_bsp_rate_sqft"],
+                "extractor_used": updated.get("extractor_used", "regex_fallback"),
+                "extraction_ms": updated.get("extraction_ms", 0.0),
+                "reconciliation_diffs": project.get("reconciliation_diffs", []),
+                "negative_constraints": project.get("negative_constraints", []),
+                "units": project.get("units", [])
+            }
+
+        # Rule 4: Statutory override attempt check
+        if updated.get("statutory_override_blocked"):
+            return {
+                "status": "warning",
+                "notice_code": "STATUTORY_OVERRIDE_BLOCKED",
+                "message": "RERA statutory facts (carpet area, open parking prohibition) cannot be altered by a commercial sales update. Statutory facts remain unchanged.",
+                "statutory_warning": updated.get("statutory_warning"),
+                "statutory_override_blocked": True,
+                "project_id": project_id,
+                "active_bsp_rate_sqft": updated["active_bsp_rate_sqft"],
+                "extractor_used": updated.get("extractor_used", "regex_fallback"),
+                "extraction_ms": updated.get("extraction_ms", 0.0),
+                "reconciliation_diffs": updated["reconciliation_diffs"],
+                "negative_constraints": updated["negative_constraints"],
+                "units": updated["units"]
+            }
+
+        # Standard successful update
         return {
             "status": "success",
-            "message": f"Successfully recompiled project '{project_id}' with live WhatsApp broadcast.",
+            "message": f"Successfully recompiled project '{project_id}' with live price & inventory update.",
             "project_id": project_id,
             "active_bsp_rate_sqft": updated["active_bsp_rate_sqft"],
+            "extractor_used": updated.get("extractor_used", "regex_fallback"),
+            "extraction_ms": updated.get("extraction_ms", 0.0),
             "reconciliation_diffs": updated["reconciliation_diffs"],
             "negative_constraints": updated["negative_constraints"],
             "units": updated["units"]
         }
+    except HTTPException:
+        raise
     except FileNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -209,9 +293,62 @@ def recompile_project(
                 "status": "error",
                 "error_code": "ERR_RECOMPILATION_FAILED",
                 "message": f"Re-compilation failed: {str(e)}",
-                "actionable_remedy": "Check WhatsApp text formatting or review server logs."
+                "actionable_remedy": "Check text formatting or review server logs."
             }
         )
+
+
+@app.post("/api/v1/projects/{project_id}/upload-document")
+async def upload_document(
+    project_id: str,
+    request: Request,
+    filename: Optional[str] = Query("document.txt")
+):
+    """Enforces 2 MB size cap and .pdf, .xlsx, .csv, .txt extension check."""
+    if not store.get_project(project_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PROJECT_NOT_FOUND",
+                "message": f"Project '{project_id}' was not found in the ground-truth store.",
+                "actionable_remedy": "Select an available project."
+            }
+        )
+
+    ext = Path(filename).suffix.lower()
+    allowed_exts = {".pdf", ".xlsx", ".csv", ".txt"}
+    if ext not in allowed_exts:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail={
+                "status": "error",
+                "error_code": "ERR_UNSUPPORTED_FILE_TYPE",
+                "message": f"File extension '{ext}' is not supported. Only .pdf, .xlsx, .csv, and .txt files are accepted.",
+                "actionable_remedy": "Upload an approved document format (.pdf, .xlsx, .csv, .txt)."
+            }
+        )
+
+    body = await request.body()
+    max_bytes = 2 * 1024 * 1024  # 2 MB
+    if len(body) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PAYLOAD_TOO_LARGE",
+                "message": f"File size ({len(body) / (1024*1024):.2f} MB) exceeds maximum limit of 2 MB.",
+                "actionable_remedy": "Reduce file size below 2 MB before uploading."
+            }
+        )
+
+    return {
+        "status": "success",
+        "message": f"Document '{filename}' ({len(body)} bytes) received and validated.",
+        "project_id": project_id,
+        "filename": filename,
+        "size_bytes": len(body)
+    }
 
 
 @app.post("/api/v1/audit/run")

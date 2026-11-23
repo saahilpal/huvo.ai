@@ -8,5 +8,5 @@ node_modules/
 .vercel/
 *.db-shm
 *.db-wal
-
+data/cache/
 .vercel

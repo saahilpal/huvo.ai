@@ -147,7 +147,15 @@ class Reconciler:
             "active": True
         })
 
-        # 4. Negative Constraints from WhatsApp (Schemes & Sold Out Inventory)
+        # 4. Negative Constraints from WhatsApp (Schemes, Sold Out Inventory, & Statutory Guard)
+        if whatsapp_delta.statutory_override_attempted:
+            negative_constraints.append({
+                "constraint_type": "STATUTORY_OVERRIDE_BLOCKED",
+                "rule_text": "Attempted commercial override of statutory RERA facts BLOCKED. Carpet area and open parking prohibitions are fixed by law and cannot be altered by sales updates.",
+                "legal_reference": "Real Estate (Regulation and Development) Act 2016 & Supreme Court / Order 38/2023",
+                "active": True
+            })
+
         if whatsapp_delta.withdrawn_schemes:
             for s in whatsapp_delta.withdrawn_schemes:
                 negative_constraints.append({
@@ -269,6 +277,13 @@ class Reconciler:
             "active_bsp_rate_sqft": int(active_bsp),
             "whatsapp_broadcast_text": whatsapp_text,
             "whatsapp_timestamp": whatsapp_delta.broadcast_timestamp,
+            "extractor_used": whatsapp_delta.extractor_used,
+            "extraction_ms": whatsapp_delta.extraction_ms,
+            "changes_detected": whatsapp_delta.changes_detected,
+            "statutory_override_blocked": whatsapp_delta.statutory_override_attempted,
+            "statutory_warning": whatsapp_delta.statutory_warning,
+            "invalid_bsp_rate": whatsapp_delta.invalid_bsp_rate,
+            "fallback_reason": whatsapp_delta.fallback_reason,
             "reconciliation_diffs": reconciliation_diffs,
             "negative_constraints": negative_constraints,
             "units": reconciled_units

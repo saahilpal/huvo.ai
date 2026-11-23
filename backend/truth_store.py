@@ -225,7 +225,9 @@ class TruthStore:
             raise FileNotFoundError(f"ERR_PROJECT_NOT_FOUND: Project fixtures not found for {project_id}")
         reconciler = Reconciler(prj_dir)
         reconciled = reconciler.reconcile(live_whatsapp_text)
-        self.save_reconciled_project(reconciled)
+        # Only persist to SQLite if valid changes occurred or statutory block was recorded
+        if (reconciled.get("changes_detected") or reconciled.get("statutory_override_blocked")) and not reconciled.get("invalid_bsp_rate"):
+            self.save_reconciled_project(reconciled)
         return reconciled
 
     def get_projects(self) -> List[Dict[str, Any]]:
