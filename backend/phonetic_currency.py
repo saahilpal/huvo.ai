@@ -75,9 +75,9 @@ def format_indian_currency_phonetic(amount: Union[int, float, Decimal]) -> str:
         parts.append(f"{crores} {crore_label}")
         
         if lakhs > 0:
-            # Use 2-digit representation if < 10 for phonetic clarity (e.g. "2 crore 06 lakhs rupees")
-            lakh_str = f"{lakhs:02d}" if lakhs < 10 else f"{lakhs}"
-            parts.append(f"{lakh_str} lakhs")
+            lakh_str = str(lakhs)
+            lakh_label = "lakh" if lakhs < 10 else "lakhs"
+            parts.append(f"{lakh_str} {lakh_label}")
     elif amt >= 100000:
         # Lakhs (>= 100,000)
         lakhs = amt // 100000

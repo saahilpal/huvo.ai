@@ -21,7 +21,8 @@ def test_crore_decimal_formatting():
 
 def test_phonetic_currency_speech():
     assert format_indian_currency_phonetic(19686800) == "1 crore 97 lakhs rupees"
-    assert format_indian_currency_phonetic(20600000) == "2 crore 06 lakhs rupees"
+    assert format_indian_currency_phonetic(20308400) == "2 crore 3 lakh rupees"
+    assert format_indian_currency_phonetic(20600000) == "2 crore 6 lakh rupees"
     assert format_indian_currency_phonetic(16400000) == "1 crore 64 lakhs rupees"
     assert format_indian_currency_phonetic(8500000) == "85 lakhs rupees"
     assert format_indian_currency_phonetic(400000) == "4 lakhs rupees"

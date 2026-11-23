@@ -16,6 +16,8 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.truth_store import TruthStore
 from backend.audit_runner import AuditRunner
+from backend.file_parser import parse_uploaded_file, FileParseError
+from backend.query_simulator import evaluate_buyer_query
 
 store = TruthStore()
 audit_runner = AuditRunner(store)
@@ -95,6 +97,11 @@ class RecompileRequest(BaseModel):
     whatsapp_text: Optional[str] = Field(None, description="Raw text of the price & inventory bulletin")
     bulletin_text: Optional[str] = Field(None, description="Alias for price & inventory update text")
     update_text: Optional[str] = Field(None, description="Alias for price & inventory update text")
+
+
+class QueryRequest(BaseModel):
+    question: str = Field(..., description="Buyer question to simulate against facts.db")
+    unit_id: Optional[str] = Field(None, description="Optional unit ID to target")
 
 
 class AuditRequest(BaseModel):
@@ -298,14 +305,47 @@ def recompile_project(
         )
 
 
+@app.post("/api/v1/projects/{project_id}/query")
+@app.post("/api/v1/query")
+def simulate_query(
+    project_id: Optional[str] = "PRJ-GGM-79",
+    payload: Optional[QueryRequest] = None
+):
+    """Evaluates a buyer question against canonical project facts."""
+    if not payload or not payload.question.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": "error",
+                "error_code": "ERR_EMPTY_QUERY",
+                "message": "Buyer question cannot be empty.",
+                "actionable_remedy": "Provide a question string to test against facts.db."
+            }
+        )
+    project = store.get_project(project_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PROJECT_NOT_FOUND",
+                "message": f"Project '{project_id}' was not found in the ground-truth store.",
+                "actionable_remedy": "Select an available project."
+            }
+        )
+    return evaluate_buyer_query(project, payload.question, payload.unit_id)
+
+
+@app.post("/api/v1/projects/{project_id}/upload")
 @app.post("/api/v1/projects/{project_id}/upload-document")
-async def upload_document(
+async def upload_collateral_file(
     project_id: str,
     request: Request,
-    filename: Optional[str] = Query("document.txt")
+    filename: Optional[str] = Query(None)
 ):
-    """Enforces 2 MB size cap and .pdf, .xlsx, .csv, .txt extension check."""
-    if not store.get_project(project_id):
+    """Safe in-memory parser for builder collateral (.pdf, .csv, .txt)."""
+    project = store.get_project(project_id)
+    if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
@@ -316,39 +356,77 @@ async def upload_document(
             }
         )
 
-    ext = Path(filename).suffix.lower()
-    allowed_exts = {".pdf", ".xlsx", ".csv", ".txt"}
-    if ext not in allowed_exts:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail={
-                "status": "error",
-                "error_code": "ERR_UNSUPPORTED_FILE_TYPE",
-                "message": f"File extension '{ext}' is not supported. Only .pdf, .xlsx, .csv, and .txt files are accepted.",
-                "actionable_remedy": "Upload an approved document format (.pdf, .xlsx, .csv, .txt)."
-            }
-        )
-
+    resolved_filename = filename or request.headers.get("x-filename", "upload.txt")
     body = await request.body()
-    max_bytes = 2 * 1024 * 1024  # 2 MB
-    if len(body) > max_bytes:
+
+    try:
+        parsed = parse_uploaded_file(resolved_filename, body)
+        updated_project = store.recompile_project(project_id, parsed["raw_text"])
+        return {
+            "status": "success",
+            "message": f"Successfully parsed '{resolved_filename}' and reconciled facts.",
+            "file_parsed": {
+                "filename": parsed["filename"],
+                "file_type": parsed["file_type"],
+                "size_bytes": parsed["size_bytes"],
+                "extractor_used": parsed["extractor_used"]
+            },
+            "extracted_fields": parsed["extracted_fields"],
+            "accepted_changes": parsed["accepted_changes"],
+            "blocked_changes": parsed["blocked_changes"],
+            "project": updated_project
+        }
+    except FileParseError as e:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=e.status_code,
             detail={
                 "status": "error",
-                "error_code": "ERR_PAYLOAD_TOO_LARGE",
-                "message": f"File size ({len(body) / (1024*1024):.2f} MB) exceeds maximum limit of 2 MB.",
-                "actionable_remedy": "Reduce file size below 2 MB before uploading."
+                "error_code": e.error_code,
+                "message": e.message,
+                "actionable_remedy": "Upload a digital PDF, CSV, or plain text file under 2 MB."
             }
         )
 
-    return {
-        "status": "success",
-        "message": f"Document '{filename}' ({len(body)} bytes) received and validated.",
-        "project_id": project_id,
-        "filename": filename,
-        "size_bytes": len(body)
-    }
+
+@app.post("/api/v1/projects/{project_id}/reset")
+def reset_project_fixtures(project_id: str):
+    """Resets project to baseline fixtures in SQLite."""
+    try:
+        restored = store.reset_project(project_id)
+        return {
+            "status": "success",
+            "message": f"Project '{project_id}' reset to baseline canonical fixtures.",
+            "project": restored
+        }
+    except FileNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PROJECT_NOT_FOUND",
+                "message": str(e),
+                "actionable_remedy": "Select an existing project ID."
+            }
+        )
+
+
+@app.get("/api/v1/samples/{filename}")
+def download_sample_file(filename: str):
+    """Serves downloadable sample collateral files for testing."""
+    samples_dir = Path(__file__).resolve().parent / "data" / "samples"
+    file_path = samples_dir / filename
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "status": "error",
+                "error_code": "ERR_SAMPLE_NOT_FOUND",
+                "message": f"Sample file '{filename}' was not found.",
+                "actionable_remedy": "Request 'sample_brochure.pdf' or 'sample_cost_sheet.csv'."
+            }
+        )
+    media_type = "application/pdf" if filename.endswith(".pdf") else "text/csv"
+    return FileResponse(file_path, media_type=media_type, filename=filename)
 
 
 @app.post("/api/v1/audit/run")

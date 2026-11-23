@@ -208,6 +208,16 @@ class TruthStore:
                     c.get("legal_reference", ""), 1 if c.get("active", True) else 0
                 ))
 
+    def reset_project(self, project_id: str) -> Dict[str, Any]:
+        """Resets project to its original baseline fixtures on disk."""
+        prj_dir = FIXTURES_DIR / project_id
+        if not prj_dir.exists():
+            raise FileNotFoundError(f"ERR_PROJECT_NOT_FOUND: Project fixtures not found for {project_id}")
+        reconciler = Reconciler(prj_dir)
+        reconciled = reconciler.reconcile()
+        self.save_reconciled_project(reconciled)
+        return reconciled
+
     def seed_all_fixtures(self):
         """Scans data/fixtures/ and compiles all projects into SQLite."""
         if not FIXTURES_DIR.exists():

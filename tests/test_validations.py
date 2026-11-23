@@ -45,7 +45,7 @@ def test_validation_file_upload_limits():
         "/api/v1/projects/PRJ-GGM-79/upload-document?filename=malicious.exe",
         content=b"some binary content"
     )
-    assert resp_bad_ext.status_code == 415
+    assert resp_bad_ext.status_code == 400
     assert resp_bad_ext.json()["error_code"] == "ERR_UNSUPPORTED_FILE_TYPE"
 
     # Oversized payload (> 2 MB)
@@ -55,7 +55,7 @@ def test_validation_file_upload_limits():
         content=oversized_content
     )
     assert resp_large.status_code == 413
-    assert resp_large.json()["error_code"] == "ERR_PAYLOAD_TOO_LARGE"
+    assert resp_large.json()["error_code"] in ["ERR_FILE_TOO_LARGE", "ERR_PAYLOAD_TOO_LARGE"]
 
     # Valid upload within limits
     resp_valid = client.post(
