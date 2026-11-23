@@ -1,0 +1,8 @@
+Item,Category,Basis,Rate_INR,Remarks
+Base Sale Price (BSP),BSP,Per Sq Ft Super,8200,Tower A & Tower B Standard Rate
+External & Internal Development Charges (EDC/IDC),EDC_IDC,Per Sq Ft Super,450,Government mandatory infrastructure fees
+Club Membership Registration,CLUB,Fixed,250000,One-time clubhouse registration
+Reserved Covered Car Parking,PARKING,Fixed,400000,Single covered basement bay
+Interest Free Maintenance Security (IFMS),IFMS,Per Sq Ft Super,100,Payable at possession to RWA escrow
+Goods & Services Tax (GST),GST,Percentage,5,Applicable on BSP + EDC/IDC + Parking + Club
+Stamp Duty & Registration,STAMP_DUTY,Percentage,7,Haryana state statutory stamp duty payable at registration

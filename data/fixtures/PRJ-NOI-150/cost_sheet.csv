@@ -1,0 +1,8 @@
+Item,Category,Basis,Rate_INR,Remarks
+Base Sale Price (BSP),BSP,Per Sq Ft Super,6800,Standard rate for Sector 150
+External & Internal Development Charges (EDC/IDC),EDC_IDC,Per Sq Ft Super,350,Noida Authority infrastructure charges
+Club Membership Registration,CLUB,Fixed,150000,One-time club fee
+Reserved Covered Car Parking,PARKING,Fixed,300000,Basement parking bay
+Interest Free Maintenance Security (IFMS),IFMS,Per Sq Ft Super,75,Payable at possession
+Goods & Services Tax (GST),GST,Percentage,5,Applicable residential GST
+Stamp Duty & Registration,STAMP_DUTY,Percentage,7,UP state stamp duty

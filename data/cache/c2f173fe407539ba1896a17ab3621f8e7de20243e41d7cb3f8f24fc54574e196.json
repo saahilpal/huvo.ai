@@ -1,0 +1,17 @@
+{
+  "bsp_rate": 8700,
+  "sold_out_inventory": [
+    {
+      "tower": "Tower C",
+      "typology": "2BHK",
+      "status": "SOLD_OUT"
+    }
+  ],
+  "withdrawn_schemes": [],
+  "negative_rules": [
+    "Do not quote stale BSP below \u20b98700/sq ft"
+  ],
+  "broadcast_timestamp": null,
+  "extraction_method": "regex_fallback",
+  "raw_hash": "c2f173fe407539ba1896a17ab3621f8e7de20243e41d7cb3f8f24fc54574e196"
+}

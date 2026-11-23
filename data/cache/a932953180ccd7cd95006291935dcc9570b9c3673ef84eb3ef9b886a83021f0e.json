@@ -1,0 +1,17 @@
+{
+  "bsp_rate": 7200,
+  "sold_out_inventory": [
+    {
+      "tower": "Tower A",
+      "typology": "2BHK",
+      "status": "SOLD_OUT"
+    }
+  ],
+  "withdrawn_schemes": [],
+  "negative_rules": [
+    "Do not quote stale BSP below \u20b97200/sq ft"
+  ],
+  "broadcast_timestamp": "16/02/26, 11:15:00 AM",
+  "extraction_method": "regex_fallback",
+  "raw_hash": "a932953180ccd7cd95006291935dcc9570b9c3673ef84eb3ef9b886a83021f0e"
+}

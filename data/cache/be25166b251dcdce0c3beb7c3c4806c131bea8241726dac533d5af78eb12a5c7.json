@@ -1,0 +1,20 @@
+{
+  "bsp_rate": 8600,
+  "sold_out_inventory": [
+    {
+      "tower": "Tower C",
+      "typology": "2BHK",
+      "status": "SOLD_OUT"
+    }
+  ],
+  "withdrawn_schemes": [
+    "All subvention schemes (10:90 / 20:80) withdrawn"
+  ],
+  "negative_rules": [
+    "Zero subvention schemes active",
+    "Do not quote stale BSP below \u20b98600/sq ft"
+  ],
+  "broadcast_timestamp": "16/02/26, 9:30:15 AM",
+  "extraction_method": "regex_fallback",
+  "raw_hash": "be25166b251dcdce0c3beb7c3c4806c131bea8241726dac533d5af78eb12a5c7"
+}
