@@ -98,7 +98,7 @@ def run_chrome_e2e_tests():
             page.wait_for_timeout(800)
 
             noida_header = page.locator("#headerProjectName").inner_text()
-            record_test("Switch to Noida Project", "Sector 150" in noida_header, noida_header)
+            record_test("Switch to Noida Project", "Green Meadows" in noida_header, noida_header)
 
             # Check Noida specific preset text
             preset1_text = page.locator("#presetHikeBtn").inner_text()

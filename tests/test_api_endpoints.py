@@ -138,7 +138,7 @@ def test_frontend_mounted_and_served():
     assert "text/html" in resp.headers["content-type"]
     assert "Huvo OS · Fact Engine" in resp.text
     assert "Factual Accuracy & Ground-Truth Engine" in resp.text
-    assert "20-Question RERA Compliance Benchmark" in resp.text
+    assert "20 Pre-Launch Fact Assertions" in resp.text
 
     static_resp = client.get("/static/app.js")
     assert static_resp.status_code == 200

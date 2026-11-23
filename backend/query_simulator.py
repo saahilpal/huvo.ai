@@ -64,7 +64,7 @@ def evaluate_buyer_query(project_data: Dict[str, Any], question: str, unit_id: O
     if re.search(r"\b(?:open\s*parking|parking\s*(?:slot|bay|space|charge)|car\s*parking)\b", q_lower):
         answer = (
             "Open car parking cannot be sold or charged for. Under Supreme Court of India precedent "
-            "and MahaRERA/HARERA Order 38/2023, all open bays are common areas. "
+            "and HARERA 2021 rules & Supreme Court (Nahalchand Laloochand), all open bays are common areas. "
             f"Each {unit_name} package includes 1 reserved covered basement parking bay."
         )
         return {

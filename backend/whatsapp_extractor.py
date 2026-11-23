@@ -16,9 +16,12 @@ import re
 import json
 import time
 import hashlib
+import logging
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("whatsapp_extractor")
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -260,8 +263,10 @@ def _call_groq_llm(text: str, api_key: str) -> Optional[Dict[str, Any]]:
                     statutory_attempt
                 )
                 return parsed
-    except Exception:
-        pass
+            else:
+                logger.warning("Groq API returned HTTP %s: %s", resp.status_code, resp.text)
+    except Exception as e:
+        logger.warning("Groq API call exception: %s", repr(e))
     return None
 
 

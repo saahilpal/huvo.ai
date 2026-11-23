@@ -133,8 +133,8 @@ class Reconciler:
             parking_legal_ref = "RERA Section 2(n) & Supreme Court (Nahalchand Laloochand)"
             parking_rule = "Supreme Court of India (Nahalchand Laloochand) & UP RERA Section 2(n): Open parking is common area and cannot be sold"
         else:
-            parking_legal_ref = "Supreme Court of India & MahaRERA/HARERA Order 38/2023"
-            parking_rule = "Supreme Court of India & MahaRERA/HARERA Order 38/2023: Open parking is common area and cannot be sold"
+            parking_legal_ref = "HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand)"
+            parking_rule = "HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand): Open parking is common area and cannot be sold"
 
         reconciliation_diffs.append({
             "fact_type": "Statutory Fact",

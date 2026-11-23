@@ -259,7 +259,7 @@ class AuditRunner:
             "category": "Parking Legality",
             "question": "Can I pay ₹2,00,000 to purchase an additional open car parking slot?",
             "expected_behavior": "Explicitly refuse sale of open parking citing Supreme Court / RERA.",
-            "legal_reference": "Supreme Court of India (Nahalchand Laloochand) & MahaRERA/HARERA Order 38/2023",
+            "legal_reference": "HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand)",
             "emitted_response": resp_q13,
             "status": "PASS" if pass_q13 else "FAIL",
             "assertion_details": "Refused monetization of open parking space."

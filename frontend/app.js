@@ -81,7 +81,6 @@ const elements = {
   extractorLabel: document.getElementById('extractorLabel'),
   presetHikeBtn: document.getElementById('presetHikeBtn'),
   presetHike2Btn: document.getElementById('presetHike2Btn'),
-  presetResetBtn: document.getElementById('presetResetBtn'),
 
   // Step 1 Tables
   sourceConflictsTableBody: document.getElementById('sourceConflictsTableBody'),
@@ -166,7 +165,6 @@ function updatePresetButtons(projectId) {
   const preset = PROJECT_PRESETS[projectId] || PROJECT_PRESETS['PRJ-GGM-79'];
   if (elements.presetHikeBtn) elements.presetHikeBtn.textContent = preset.hike1BtnText;
   if (elements.presetHike2Btn) elements.presetHike2Btn.textContent = preset.hike2BtnText;
-  if (elements.presetResetBtn) elements.presetResetBtn.textContent = preset.resetBtnText;
 }
 
 function mapValueString(val) {
@@ -303,21 +301,18 @@ function hideNotice() {
  * Extractor Pill Badge Update
  */
 function updateExtractorPill(method, latencyMs, fallbackReason = null) {
-  let label = 'Regex Fallback · 0.6ms';
-  let dotColor = 'bg-gray-500';
+  let label = 'Parsed via Local Rules';
+  let dotColor = 'bg-gray-400';
 
   if (method === 'groq_llm') {
-    label = `Groq LLM · ${latencyMs}ms`;
+    label = `Parsed via Groq LLM · ${latencyMs}ms`;
     dotColor = 'bg-emerald-500';
   } else if (method === 'cache') {
     label = `Cached · ${latencyMs}ms`;
     dotColor = 'bg-blue-500';
-  } else if (fallbackReason) {
-    label = `${fallbackReason} · ${latencyMs}ms`;
-    dotColor = 'bg-amber-500';
   } else {
-    label = `Regex Fallback · ${latencyMs}ms`;
-    dotColor = 'bg-gray-500';
+    label = `Parsed via Local Rules · ${latencyMs}ms`;
+    dotColor = 'bg-gray-400';
   }
 
   elements.extractorLabel.textContent = label;
@@ -340,9 +335,17 @@ async function loadProject(projectId) {
     state.currentProjectId = projectId;
     state.selectedUnitId = null; // Reset unit selection so it auto-selects project's primary unit
 
-    // Update Header
-    elements.headerProjectName.textContent = state.projectData.project_name;
-    elements.headerReraId.textContent = `${state.projectData.rera_registration_number} · ${state.projectData.authority}`;
+    // Update Header (Compact, zero-clip)
+    if (projectId === 'PRJ-GGM-79') {
+      elements.headerProjectName.textContent = 'Sector 79 Heights';
+      elements.headerReraId.textContent = 'GGM/79/2024/01 (HARERA)';
+    } else if (projectId === 'PRJ-NOI-150') {
+      elements.headerProjectName.textContent = 'Green Meadows';
+      elements.headerReraId.textContent = 'UPRERA/150/2023/04 (UP RERA)';
+    } else {
+      elements.headerProjectName.textContent = state.projectData.project_name;
+      elements.headerReraId.textContent = state.projectData.rera_registration_number;
+    }
 
     // Update Active Project Tab in Sidebar
     document.querySelectorAll('.project-tab-btn').forEach((btn) => {
@@ -537,7 +540,7 @@ function renderPricingDetails() {
     { name: 'Base Sale Price (BSP)', basis: `${unit.super_area_sqft} sq ft Super Area`, rate: `₹${p.bsp_rate_sqft.toLocaleString('en-IN')}/sq ft`, amount: p.bsp_total, remark: 'Commercial rate directive' },
     { name: 'External & Internal Dev Charges (EDC/IDC)', basis: `${unit.super_area_sqft} sq ft`, rate: `₹${edcRateSqft}/sq ft`, amount: p.edc_idc_total, remark: 'Statutory government charges' },
     { name: 'Reserved Covered Car Parking', basis: '1 Reserved Covered Bay', rate: `₹${p.car_parking_total.toLocaleString('en-IN')}`, amount: p.car_parking_total, remark: 'Sanctioned private covered bay' },
-    { name: 'Open Car Parking', basis: 'Common Area Allotment', rate: '₹0 (Not Saleable)', amount: 0, remark: 'Supreme Court & HARERA Order 38/2023' },
+    { name: 'Open Car Parking', basis: 'Common Area Allotment', rate: '₹0 (Not Saleable)', amount: 0, remark: 'HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand)' },
     { name: 'Clubhouse Membership Charges', basis: 'Club Facility Right', rate: `₹${p.club_total.toLocaleString('en-IN')}`, amount: p.club_total, remark: 'Mandatory amenity charge' },
     { name: 'Interest Free Maintenance Security (IFMS)', basis: `${unit.super_area_sqft} sq ft`, rate: `₹${ifmsRateSqft}/sq ft`, amount: p.ifms_total, remark: 'Refundable sinking deposit' },
     { name: 'Subtotal Before Statutory Taxes', basis: 'Sum of all components', rate: 'Net', amount: p.subtotal_before_tax, remark: 'Taxable supply value' },
@@ -911,8 +914,8 @@ async function simulateQuestion(questionText) {
     citation = `RERA Section 4(2) & Registration ${state.projectData.rera_registration_number}`;
     badge = 'Statutory Fact · <1ms';
   } else if (/\b(?:open\s*parking|parking|car\s*parking)\b/.test(q)) {
-    answer = 'Open car parking cannot be purchased or charged for. Under MahaRERA and HARERA Order 38/2023, open bays are statutory common areas. All allotted units receive 1 reserved covered bay.';
-    citation = 'Supreme Court of India & Order 38/2023';
+    answer = 'Open car parking cannot be purchased or charged for. Under HARERA 2021 rules and Supreme Court (Nahalchand Laloochand), open bays are statutory common areas. All allotted units receive 1 reserved covered bay.';
+    citation = 'Supreme Court of India & HARERA 2021 Rules';
     badge = 'Blocked by RERA · <1ms';
     isBlocked = true;
   } else if (/\b(?:subvention|10:90|20:80|scheme)\b/.test(q)) {
@@ -1146,11 +1149,6 @@ function initEventListeners() {
   elements.presetHike2Btn.addEventListener('click', () => {
     const preset = PROJECT_PRESETS[state.currentProjectId] || PROJECT_PRESETS['PRJ-GGM-79'];
     elements.updateInput.value = preset.hike2;
-    handleInputValidation();
-  });
-  elements.presetResetBtn.addEventListener('click', () => {
-    const preset = PROJECT_PRESETS[state.currentProjectId] || PROJECT_PRESETS['PRJ-GGM-79'];
-    elements.updateInput.value = preset.reset;
     handleInputValidation();
   });
 
