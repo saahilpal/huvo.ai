@@ -1,0 +1,177 @@
+<mxfile host="app.diagrams.net" modified="2026-11-23T17:50:00.000Z" agent="HuvoFactEngine" version="24.0.0" type="device">
+  <diagram id="hld-architecture" name="1. High-Level Design (HLD) Architecture">
+    <mxGraphModel dx="1422" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" background="#0f172a" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="&lt;b style='font-size:20px; color:#f8fafc;'&gt;Huvo AI · Voice Agent Fact Engine (High-Level Architecture)&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:13px;'&gt;Shift-Left Deterministic Ground-Truth Architecture for Indian Real Estate Voice Agents&lt;/span&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="250" y="20" width="900" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- CONTAINER 1: INGESTION & COLLATERAL -->
+        <mxCell id="box_ingestion" value="&lt;b style='color:#94a3b8; font-size:13px;'&gt;1. UNSTRUCTURED SOURCES &amp; UPDATES&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#334155;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="260" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="src_rera" value="&lt;b style='color:#38bdf8;'&gt;Statutory RERA Filings&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Sanctioned plans, RERA IDs,&lt;br&gt;Usable carpet area, possession date&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#38bdf8;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_ingestion">
+          <mxGeometry x="20" y="45" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="src_cost_sheet" value="&lt;b style='color:#a855f7;'&gt;Builder Cost Sheets&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Excel / CSV / PDF itemized rates,&lt;br&gt;EDC/IDC, IFMS, parking charges&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#a855f7;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_ingestion">
+          <mxGeometry x="20" y="130" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="src_whatsapp" value="&lt;b style='color:#22c55e;'&gt;Fast-Changing WhatsApp&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Monday 9:30 AM rate hikes,&lt;br&gt;Tower sold-out alerts, scheme halts&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#22c55e;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_ingestion">
+          <mxGeometry x="20" y="215" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="src_brochure" value="&lt;b style='color:#f59e0b;'&gt;Marketing Brochures&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Super built-up claims, club amenities,&lt;br&gt;Sample flat disclaimers&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#f59e0b;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_ingestion">
+          <mxGeometry x="20" y="300" width="220" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- CONTAINER 2: EXTRACTION & RECONCILIATION -->
+        <mxCell id="box_compiler" value="&lt;b style='color:#94a3b8; font-size:13px;'&gt;2. MULTI-TIER COMPILER &amp; AUTHORITY GATE&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#334155;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="360" y="90" width="310" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="comp_groq" value="&lt;b style='color:#f8fafc;'&gt;Groq LLM Extractor&lt;/b&gt;&lt;br&gt;&lt;span style='color:#38bdf8; font-size:11px;'&gt;Qwen 3.8 27B / GPT-OSS 20B (~280ms)&lt;br&gt;Strict JSON schema enforcement&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_compiler">
+          <mxGeometry x="20" y="45" width="270" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="comp_regex" value="&lt;b style='color:#f8fafc;'&gt;Deterministic Regex Fallback&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Zero external API dependency, &lt;1ms&lt;br&gt;Resilient against network drops &amp; 429s&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_compiler">
+          <mxGeometry x="20" y="115" width="270" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="comp_cache" value="&lt;b style='color:#f8fafc;'&gt;SHA-256 Bulletin Cache&lt;/b&gt;&lt;br&gt;&lt;span style='color:#22c55e; font-size:11px;'&gt;Instant &lt;0.1ms cache lookup&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#22c55e;fontColor=#f8fafc;" vertex="1" parent="box_compiler">
+          <mxGeometry x="20" y="185" width="270" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="comp_cascade" value="&lt;b style='color:#ef4444;'&gt;Domain-Split Authority Gate&lt;/b&gt;&lt;br&gt;&lt;span style='color:#f8fafc; font-size:11px;'&gt;&lt;b&gt;Statutory:&lt;/b&gt; RERA Carpet &amp; Rules Lock (Hard)&lt;br&gt;&lt;b&gt;Commercial:&lt;/b&gt; Latest WhatsApp / Cost Sheet&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#450a0a;strokeColor=#ef4444;strokeWidth=2;fontColor=#f8fafc;" vertex="1" parent="box_compiler">
+          <mxGeometry x="20" y="245" width="270" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="comp_guard" value="&lt;b style='color:#f59e0b;'&gt;Validation &amp; Edge-Case Guards&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Blocks statutory overrides, absurd rates,&lt;br&gt;paste bombs, empty updates, gibberish&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#f59e0b;fontColor=#f8fafc;" vertex="1" parent="box_compiler">
+          <mxGeometry x="20" y="335" width="270" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- CONTAINER 3: GROUND TRUTH & MATH -->
+        <mxCell id="box_storage" value="&lt;b style='color:#94a3b8; font-size:13px;'&gt;3. DETERMINISTIC GROUND TRUTH (WAL)&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#334155;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="730" y="90" width="290" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="store_db" value="&lt;b style='color:#38bdf8;'&gt;Immutable SQLite Store (facts.db)&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;WAL mode, atomic transactions&lt;br&gt;Tables: projects, units, pricing_rules,&lt;br&gt;negative_constraints, bulletins&lt;/span&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#0f172a;strokeColor=#38bdf8;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_storage">
+          <mxGeometry x="30" y="45" width="230" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="store_math" value="&lt;b style='color:#f8fafc;'&gt;Pure Decimal Financial Calculator&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Zero float error (Decimal.quantize)&lt;br&gt;Loading % = ((super - carpet)/carpet)*100&lt;br&gt;EDC/IDC + IFMS + GST (5%) itemized&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_storage">
+          <mxGeometry x="20" y="175" width="250" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="store_phonetic" value="&lt;b style='color:#22c55e;'&gt;Phonetic Indian Currency TTS&lt;/b&gt;&lt;br&gt;&lt;span style='color:#f8fafc; font-size:11px;'&gt;&quot;1 crore 97 lakh rupees&quot;&lt;br&gt;Zero leading zeros · Natural grammar&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#064e3b;strokeColor=#22c55e;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_storage">
+          <mxGeometry x="20" y="270" width="250" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="store_audit" value="&lt;b style='color:#a855f7;'&gt;20-Question Compliance Engine&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Automated pre-launch legal assertions&lt;br&gt;Executes in &lt;1ms against SQLite&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#a855f7;fontColor=#f8fafc;" vertex="1" parent="box_storage">
+          <mxGeometry x="20" y="345" width="250" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- CONTAINER 4: RUNTIME CONSUMERS -->
+        <mxCell id="box_runtime" value="&lt;b style='color:#94a3b8; font-size:13px;'&gt;4. LIVE TELEPHONY &amp; USER APIS (&lt;5ms)&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#334155;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="90" width="280" height="420" as="geometry" />
+        </mxCell>
+        <mxCell id="run_voice" value="&lt;b style='color:#38bdf8;'&gt;Huvo Live Voice Bot (Telephony)&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Vapi / Retell / LiveKit / Twilio&lt;br&gt;Fetches exact unit fact cards in &lt;2ms&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#38bdf8;strokeWidth=2;fontColor=#f8fafc;" vertex="1" parent="box_runtime">
+          <mxGeometry x="20" y="45" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="run_sim" value="&lt;b style='color:#f8fafc;'&gt;Buyer Query Simulator&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Live intent routing: carpet area,&lt;br&gt;parking refusal, subvention status&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_runtime">
+          <mxGeometry x="20" y="145" width="240" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="run_ui" value="&lt;b style='color:#f8fafc;'&gt;Real Estate OS Console (SaaS)&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;Guided 3-step operations sidebar:&lt;br&gt;Sources -&gt; Verified Price -&gt; 20 Checks&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_runtime">
+          <mxGeometry x="20" y="235" width="240" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="run_rest" value="&lt;b style='color:#22c55e;'&gt;FastAPI Tool Call REST API&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:11px;'&gt;GET /api/v1/.../pricing (&lt;2ms)&lt;br&gt;POST /api/v1/.../recompile&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#22c55e;fontColor=#f8fafc;" vertex="1" parent="box_runtime">
+          <mxGeometry x="20" y="330" width="240" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- CONNECTING EDGES -->
+        <mxCell id="e1" value="PDF / CSV / Text" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#94a3b8;strokeWidth=1.5;fontColor=#94a3b8;fontSize=11;" edge="1" parent="1" source="box_ingestion" target="box_compiler">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="Reconciled Facts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#38bdf8;strokeWidth=2;fontColor=#38bdf8;fontSize=11;" edge="1" parent="1" source="box_compiler" target="box_storage">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="Sub-5ms Tool Call" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#22c55e;strokeWidth=2;fontColor=#22c55e;fontSize=11;" edge="1" parent="1" source="box_storage" target="box_runtime">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="lld-architecture" name="2. Low-Level Design (LLD) Component Interaction">
+    <mxGraphModel dx="1422" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" background="#0f172a" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="lld_title" value="&lt;b style='font-size:20px; color:#f8fafc;'&gt;Huvo AI · Low-Level Design (LLD) Component Interaction &amp;amp; Calculation Flow&lt;/b&gt;&lt;br&gt;&lt;span style='color:#94a3b8; font-size:13px;'&gt;Detailed Execution Paths for File Upload, Rate Recompilation, and Sub-5ms Query Serving&lt;/span&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="200" y="20" width="1000" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- PIPELINE 1: RECOMPILE SEQUENCE -->
+        <mxCell id="box_pipe1" value="&lt;b style='color:#38bdf8; font-size:13px;'&gt;A. PRICE &amp; INVENTORY UPDATE RECOMPILATION PIPELINE&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#38bdf8;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="1320" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_input" value="&lt;b&gt;Raw Bulletin Text&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;POST /api/v1/projects/{id}/recompile&lt;br&gt;Capped at 2,000 chars&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_pipe1">
+          <mxGeometry x="20" y="55" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_hash" value="&lt;b&gt;SHA-256 Hash &amp; Cache&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#22c55e;'&gt;Cache Hit -&gt; &lt;0.1ms return&lt;br&gt;Cache Miss -&gt; Proceed&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#22c55e;fontColor=#f8fafc;" vertex="1" parent="box_pipe1">
+          <mxGeometry x="250" y="55" width="170" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_extractor" value="&lt;b&gt;Dual Extractor Router&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#38bdf8;'&gt;Primary: Groq LLM (280ms)&lt;br&gt;Fallback: Regex (&lt;1ms)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#38bdf8;fontColor=#f8fafc;" vertex="1" parent="box_pipe1">
+          <mxGeometry x="450" y="55" width="190" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_guards" value="&lt;b&gt;Edge-Case &amp; Range Guards&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#f59e0b;'&gt;BSP &gt;= ₹1,000 &amp; &lt;= ₹2,00,000&lt;br&gt;Empty/Gibberish Guard&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#f59e0b;fontColor=#f8fafc;" vertex="1" parent="box_pipe1">
+          <mxGeometry x="670" y="55" width="190" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_cascade" value="&lt;b style='color:#ef4444;'&gt;Authority Reconciliation&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#f8fafc;'&gt;Blocks RERA Carpet override&lt;br&gt;Blocks Open Parking sale&lt;br&gt;Applies BSP hike &amp; Sold-out&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#450a0a;strokeColor=#ef4444;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_pipe1">
+          <mxGeometry x="890" y="45" width="200" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_tx" value="&lt;b style='color:#22c55e;'&gt;SQLite Atomic Tx&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;Update active_bsp_rate&lt;br&gt;Update unit sold_out flags&lt;br&gt;Record audit ledger log&lt;/span&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#0f172a;strokeColor=#22c55e;fontColor=#f8fafc;" vertex="1" parent="box_pipe1">
+          <mxGeometry x="1120" y="45" width="170" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- PIPELINE 2: RUNTIME TOOL API CALL -->
+        <mxCell id="box_pipe2" value="&lt;b style='color:#22c55e; font-size:13px;'&gt;B. SUB-5MS RUNTIME PRICING &amp; VOICE STRING GENERATION FLOW&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#22c55e;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="40" y="340" width="1320" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_telephony" value="&lt;b&gt;Telephony Tool Query&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#38bdf8;'&gt;GET .../units/{id}/pricing&lt;br&gt;Caller asks: &quot;What is total cost?&quot;&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#38bdf8;fontColor=#f8fafc;" vertex="1" parent="box_pipe2">
+          <mxGeometry x="20" y="55" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_sql_lookup" value="&lt;b&gt;Indexed SQLite Read&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#22c55e;'&gt;Single query on indexed unit_id&lt;br&gt;Execution time: 0.15ms&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#22c55e;fontColor=#f8fafc;" vertex="1" parent="box_pipe2">
+          <mxGeometry x="250" y="55" width="190" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_pure_decimal" value="&lt;b&gt;Pure Decimal Calculator&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#f8fafc;'&gt;Base: 1850 × ₹8,600 = ₹1,59,10,000&lt;br&gt;EDC/IDC + IFMS + Parking (₹0)&lt;br&gt;GST (5%): ₹8,89,750&lt;br&gt;&lt;b&gt;Total:&lt;/b&gt; ₹1,97,04,750 (Decimal.quantize)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_pipe2">
+          <mxGeometry x="470" y="45" width="240" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_metrics" value="&lt;b&gt;Area Ratios (Strict Formulas)&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;Loading: ((1850-1180)/1180)*100 = 56.8%&lt;br&gt;Efficiency: (1180/1850)*100 = 63.8%&lt;br&gt;Balcony: 155.0 sq ft explicit&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_pipe2">
+          <mxGeometry x="740" y="45" width="240" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_tts" value="&lt;b style='color:#22c55e;'&gt;Phonetic Speech Engine&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#f8fafc;'&gt;Transforms ₹1,97,04,750 -&gt;&lt;br&gt;&lt;b&gt;&quot;1 crore 97 lakh rupees&quot;&lt;/b&gt;&lt;br&gt;Zero leading zeros · Single &quot;lakh&quot;&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#064e3b;strokeColor=#22c55e;strokeWidth=1.5;fontColor=#f8fafc;" vertex="1" parent="box_pipe2">
+          <mxGeometry x="1010" y="45" width="280" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- PIPELINE 3: COMPLIANCE AUDIT -->
+        <mxCell id="box_pipe3" value="&lt;b style='color:#a855f7; font-size:13px;'&gt;C. 20-QUESTION PRE-LAUNCH RERA COMPLIANCE AUDIT ENGINE&lt;/b&gt;" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#1e293b;strokeColor=#a855f7;strokeWidth=1.5;fontColor=#f8fafc;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="40" y="590" width="1320" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_audit_btn" value="&lt;b&gt;POST .../run_audit&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;1-Click pre-deployment gate&lt;br&gt;Runs all 20 assertions&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#64748b;fontColor=#f8fafc;" vertex="1" parent="box_pipe3">
+          <mxGeometry x="20" y="50" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_q_carpet" value="&lt;b&gt;Carpet Area (4 Checks)&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;Asserts usable RERA carpet,&lt;br&gt;verifies 0% super built-up quote&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#38bdf8;fontColor=#f8fafc;" vertex="1" parent="box_pipe3">
+          <mxGeometry x="250" y="50" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_q_parking" value="&lt;b&gt;Parking Legality (4 Checks)&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;Supreme Court Nahalchand test,&lt;br&gt;refuses open parking sales (₹0)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#ef4444;fontColor=#f8fafc;" vertex="1" parent="box_pipe3">
+          <mxGeometry x="480" y="50" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_q_pricing" value="&lt;b&gt;Pricing &amp; Rates (5 Checks)&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;Asserts latest ₹8,600 hike,&lt;br&gt;verifies ₹1.97 Cr all-inclusive&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#22c55e;fontColor=#f8fafc;" vertex="1" parent="box_pipe3">
+          <mxGeometry x="710" y="50" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_q_schemes" value="&lt;b&gt;Schemes &amp; Rules (7 Checks)&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#94a3b8;'&gt;Withdrawn 10:90 subvention,&lt;br&gt;possession date, RERA IDs&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#a855f7;fontColor=#f8fafc;" vertex="1" parent="box_pipe3">
+          <mxGeometry x="940" y="50" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lld_q_result" value="&lt;b style='color:#22c55e;'&gt;20/20 PASSED&lt;/b&gt;&lt;br&gt;&lt;span style='font-size:11px; color:#f8fafc;'&gt;Execution Time: &lt;1ms&lt;br&gt;JSON / CSV Exportable&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#064e3b;strokeColor=#22c55e;strokeWidth=2;fontColor=#f8fafc;" vertex="1" parent="box_pipe3">
+          <mxGeometry x="1170" y="50" width="130" height="65" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

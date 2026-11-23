@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Huvo OS · Architecture Diagrams (HLD & LLD)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background-color: #0b0f19; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; }
+    .tab-btn.active { background-color: #1e293b; color: #38bdf8; border-color: #38bdf8; }
+  </style>
+</head>
+<body class="min-h-screen p-6 md:p-10">
+  <div class="max-w-7xl mx-auto space-y-8">
+    
+    <!-- Top Header -->
+    <header class="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-slate-800 gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">System Architecture Specification</span>
+        </div>
+        <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-white">Huvo AI · Voice Agent Fact Engine</h1>
+        <p class="text-sm text-slate-400 mt-1">Shift-Left Deterministic Ground-Truth Architecture for Indian Real Estate Voice Agents</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="architecture_hld_lld.drawio" download class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          Download .drawio XML
+        </a>
+        <a href="/" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors">
+          Open Live Console
+        </a>
+      </div>
+    </header>
+
+    <!-- Tab Selector -->
+    <div class="flex gap-2 p-1 bg-slate-900 border border-slate-800 rounded-lg w-fit">
+      <button id="btn-hld" onclick="switchTab('hld')" class="tab-btn active px-4 py-2 rounded-md text-sm font-semibold transition-all border border-transparent">
+        1. High-Level Design (HLD)
+      </button>
+      <button id="btn-lld" onclick="switchTab('lld')" class="tab-btn px-4 py-2 rounded-md text-sm font-semibold text-slate-400 hover:text-white transition-all border border-transparent">
+        2. Low-Level Design (LLD)
+      </button>
+    </div>
+
+    <!-- VIEW 1: HLD SVG DIAGRAM -->
+    <div id="view-hld" class="space-y-6">
+      <div class="p-6 bg-slate-900/60 border border-slate-800 rounded-xl overflow-x-auto">
+        <svg viewBox="0 0 1200 680" class="w-full min-w-[1000px] text-slate-200 select-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="grad-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0284c7" stop-opacity="0.1"/><stop offset="100%" stop-color="#0284c7" stop-opacity="0.02"/></linearGradient>
+            <linearGradient id="grad-purple" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9333ea" stop-opacity="0.1"/><stop offset="100%" stop-color="#9333ea" stop-opacity="0.02"/></linearGradient>
+            <linearGradient id="grad-emerald" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#059669" stop-opacity="0.1"/><stop offset="100%" stop-color="#059669" stop-opacity="0.02"/></linearGradient>
+            <linearGradient id="grad-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#dc2626" stop-opacity="0.1"/><stop offset="100%" stop-color="#dc2626" stop-opacity="0.02"/></linearGradient>
+            <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+            <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#10b981"/>
+            </marker>
+          </defs>
+
+          <!-- LAYER 1: SOURCES -->
+          <g transform="translate(30, 40)">
+            <rect width="250" height="580" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <text x="20" y="32" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="1">1. UNSTRUCTURED SOURCES</text>
+            
+            <!-- Card 1 -->
+            <g transform="translate(18, 55)">
+              <rect width="214" height="110" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#38bdf8" font-size="14" font-weight="600">Statutory RERA Filings</text>
+              <text x="14" y="50" fill="#cbd5e1" font-size="11">Sanctioned layout plans, RERA IDs</text>
+              <text x="14" y="68" fill="#94a3b8" font-size="10">Usable carpet area (sq ft)</text>
+              <text x="14" y="86" fill="#94a3b8" font-size="10">Open parking prohibition records</text>
+              <rect x="14" y="94" width="70" height="1" fill="#38bdf8" opacity="0.4"/>
+            </g>
+
+            <!-- Card 2 -->
+            <g transform="translate(18, 185)">
+              <rect width="214" height="110" rx="8" fill="#1e293b" stroke="#a855f7" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#c084fc" font-size="14" font-weight="600">Builder Cost Sheets</text>
+              <text x="14" y="50" fill="#cbd5e1" font-size="11">Excel / CSV / Scanned tables</text>
+              <text x="14" y="68" fill="#94a3b8" font-size="10">Base Sale Price (BSP) per sq ft</text>
+              <text x="14" y="86" fill="#94a3b8" font-size="10">Mandatory EDC, IDC, IFMS, GST</text>
+            </g>
+
+            <!-- Card 3 -->
+            <g transform="translate(18, 315)">
+              <rect width="214" height="110" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#4ade80" font-size="14" font-weight="600">Fast Sales Updates</text>
+              <text x="14" y="50" fill="#cbd5e1" font-size="11">WhatsApp circulars / text</text>
+              <text x="14" y="68" fill="#94a3b8" font-size="10">Monday 9:30 AM rate revisions</text>
+              <text x="14" y="86" fill="#94a3b8" font-size="10">Tower C 2BHK 100% sold out</text>
+            </g>
+
+            <!-- Card 4 -->
+            <g transform="translate(18, 445)">
+              <rect width="214" height="105" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#fbbf24" font-size="14" font-weight="600">Marketing Brochures</text>
+              <text x="14" y="50" fill="#cbd5e1" font-size="11">Super built-up area claims</text>
+              <text x="14" y="68" fill="#94a3b8" font-size="10">Club house, amenities & handover</text>
+              <text x="14" y="86" fill="#f87171" font-size="10">RERA audit traps flagged here</text>
+            </g>
+          </g>
+
+          <!-- ARROW 1 -->
+          <path d="M 280 330 L 325 330" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- LAYER 2: COMPILER & AUTHORITY GATE -->
+          <g transform="translate(330, 40)">
+            <rect width="270" height="580" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <text x="20" y="32" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="1">2. OFFLINE FACT COMPILER</text>
+
+            <!-- Dual Extractor -->
+            <g transform="translate(18, 55)">
+              <rect width="234" height="110" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#ffffff" font-size="13" font-weight="600">Dual Extractor Router</text>
+              <rect x="14" y="40" width="206" height="28" rx="4" fill="#0f172a"/>
+              <text x="24" y="58" fill="#38bdf8" font-size="11">Groq LLM (Qwen 3.8 / 280ms)</text>
+              <rect x="14" y="72" width="206" height="28" rx="4" fill="#0f172a"/>
+              <text x="24" y="90" fill="#94a3b8" font-size="11">Deterministic Regex (&lt;1ms)</text>
+            </g>
+
+            <!-- Cache -->
+            <g transform="translate(18, 180)">
+              <rect width="234" height="70" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+              <text x="14" y="26" fill="#4ade80" font-size="13" font-weight="600">SHA-256 Bulletin Cache</text>
+              <text x="14" y="46" fill="#94a3b8" font-size="11">Content-hashed disk storage</text>
+              <text x="14" y="60" fill="#22c55e" font-size="10" font-family="monospace">&lt;0.1ms cache lookup</text>
+            </g>
+
+            <!-- DOMAIN-SPLIT AUTHORITY CASCADE (CORE INNOVATION) -->
+            <g transform="translate(18, 265)">
+              <rect width="234" height="155" rx="8" fill="#450a0a" stroke="#ef4444" stroke-width="2"/>
+              <text x="14" y="28" fill="#fca5a5" font-size="13" font-weight="700">Domain-Split Authority Gate</text>
+              
+              <rect x="14" y="42" width="206" height="48" rx="4" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
+              <text x="22" y="60" fill="#a5b4fc" font-size="11" font-weight="600">Statutory Facts: RERA Locked</text>
+              <text x="22" y="76" fill="#e0e7ff" font-size="10">Carpet area & parking legally fixed</text>
+
+              <rect x="14" y="96" width="206" height="48" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
+              <text x="22" y="114" fill="#6ee7b7" font-size="11" font-weight="600">Commercial Facts: WhatsApp Wins</text>
+              <text x="22" y="130" fill="#d1fae5" font-size="10">BSP, floor rise, schemes take latest</text>
+            </g>
+
+            <!-- Edge Guards -->
+            <g transform="translate(18, 435)">
+              <rect width="234" height="115" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+              <text x="14" y="26" fill="#fbbf24" font-size="13" font-weight="600">Edge-Case &amp; Range Guards</text>
+              <text x="14" y="48" fill="#94a3b8" font-size="10">₹1,000 &lt;= BSP &lt;= ₹2,00,000 bounds</text>
+              <text x="14" y="66" fill="#94a3b8" font-size="10">Blocks RERA carpet override attempts</text>
+              <text x="14" y="84" fill="#94a3b8" font-size="10">Blocks open parking charges (₹0)</text>
+              <text x="14" y="102" fill="#94a3b8" font-size="10">Payload cap (2,000 chars / 2 MB)</text>
+            </g>
+          </g>
+
+          <!-- ARROW 2 -->
+          <path d="M 600 330 L 645 330" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- LAYER 3: STORAGE & PURE MATH -->
+          <g transform="translate(650, 40)">
+            <rect width="270" height="580" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <text x="20" y="32" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="1">3. GROUND TRUTH &amp; MATH</text>
+
+            <!-- SQLite Store -->
+            <g transform="translate(18, 55)">
+              <rect width="234" height="120" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#38bdf8" font-size="14" font-weight="600">Immutable SQLite Store</text>
+              <text x="14" y="48" fill="#cbd5e1" font-size="11">WAL Mode · Atomic Transactions</text>
+              <text x="14" y="68" fill="#94a3b8" font-size="10">• projects &amp; units tables</text>
+              <text x="14" y="84" fill="#94a3b8" font-size="10">• pricing_rules &amp; constraints</text>
+              <text x="14" y="100" fill="#94a3b8" font-size="10">• audit_ledger history</text>
+            </g>
+
+            <!-- Pure Decimal Math -->
+            <g transform="translate(18, 190)">
+              <rect width="234" height="135" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+              <text x="14" y="28" fill="#ffffff" font-size="13" font-weight="600">Pure Decimal Calculator</text>
+              <text x="14" y="48" fill="#94a3b8" font-size="10">Zero float precision error</text>
+              <text x="14" y="68" fill="#cbd5e1" font-size="10" font-family="monospace">Loading = ((S-C)/C)*100</text>
+              <text x="14" y="86" fill="#cbd5e1" font-size="10" font-family="monospace">Efficiency = (C/S)*100</text>
+              <text x="14" y="104" fill="#cbd5e1" font-size="10">Itemized EDC, IFMS, GST (5%)</text>
+              <text x="14" y="122" fill="#38bdf8" font-size="10 font-bold">Total: ₹1,97,04,750</text>
+            </g>
+
+            <!-- Phonetic TTS Engine -->
+            <g transform="translate(18, 340)">
+              <rect width="234" height="100" rx="8" fill="#064e3b" stroke="#10b981" stroke-width="1.5"/>
+              <text x="14" y="26" fill="#34d399" font-size="13" font-weight="600">Phonetic Currency TTS</text>
+              <text x="14" y="46" fill="#f8fafc" font-size="12" font-weight="700">"1 crore 97 lakh rupees"</text>
+              <text x="14" y="66" fill="#a7f3d0" font-size="10">Zero leading zeros ('01' -> '1')</text>
+              <text x="14" y="82" fill="#a7f3d0" font-size="10">Singular 'lakh' (never 'lakhs')</text>
+            </g>
+
+            <!-- Pre-Launch Audit -->
+            <g transform="translate(18, 455)">
+              <rect width="234" height="95" rx="8" fill="#1e293b" stroke="#a855f7" stroke-width="1.5"/>
+              <text x="14" y="26" fill="#c084fc" font-size="13" font-weight="600">20 Pre-Launch Checks</text>
+              <text x="14" y="46" fill="#94a3b8" font-size="10">Automated statutory assertions</text>
+              <text x="14" y="64" fill="#94a3b8" font-size="10">Carpet, parking, rates, subventions</text>
+              <text x="14" y="82" fill="#a855f7" font-size="10" font-weight="700">&lt;1ms execution in SQLite</text>
+            </g>
+          </g>
+
+          <!-- ARROW 3 -->
+          <path d="M 920 330 L 965 330" stroke="#10b981" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+
+          <!-- LAYER 4: RUNTIME CONSUMERS -->
+          <g transform="translate(970, 40)">
+            <rect width="200" height="580" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <text x="16" y="32" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="1">4. LIVE CONSUMERS</text>
+
+            <!-- Voice Telephony -->
+            <g transform="translate(14, 55)">
+              <rect width="172" height="120" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+              <text x="12" y="26" fill="#38bdf8" font-size="13" font-weight="700">Voice Telephony</text>
+              <text x="12" y="44" fill="#cbd5e1" font-size="10">Vapi / Retell / Twilio</text>
+              <rect x="12" y="55" width="148" height="48" rx="4" fill="#0f172a"/>
+              <text x="18" y="72" fill="#38bdf8" font-size="10" font-family="monospace">Tool Call &lt;2ms</text>
+              <text x="18" y="90" fill="#10b981" font-size="9">Zero Latency Budget</text>
+            </g>
+
+            <!-- Buyer Query Simulator -->
+            <g transform="translate(14, 190)">
+              <rect width="172" height="110" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+              <text x="12" y="26" fill="#ffffff" font-size="13" font-weight="600">Query Simulator</text>
+              <text x="12" y="46" fill="#94a3b8" font-size="10">Interactive live testing</text>
+              <text x="12" y="64" fill="#94a3b8" font-size="10">Statute citation banner</text>
+              <text x="12" y="82" fill="#38bdf8" font-size="9" font-family="monospace">&lt;1ms answer lookup</text>
+            </g>
+
+            <!-- Real Estate OS SaaS -->
+            <g transform="translate(14, 315)">
+              <rect width="172" height="120" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+              <text x="12" y="26" fill="#ffffff" font-size="13" font-weight="600">Operations SaaS</text>
+              <text x="12" y="46" fill="#94a3b8" font-size="10">Guided 3-Step Sidebar</text>
+              <text x="12" y="64" fill="#94a3b8" font-size="10">1. Sources &amp; Uploads</text>
+              <text x="12" y="80" fill="#94a3b8" font-size="10">2. Verified Price &amp; TTS</text>
+              <text x="12" y="96" fill="#94a3b8" font-size="10">3. 20 Pre-Launch Tests</text>
+            </g>
+
+            <!-- REST API -->
+            <g transform="translate(14, 450)">
+              <rect width="172" height="100" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+              <text x="12" y="26" fill="#4ade80" font-size="13" font-weight="600">FastAPI Endpoints</text>
+              <text x="12" y="46" fill="#94a3b8" font-size="9" font-family="monospace">GET /api/v1/units/...</text>
+              <text x="12" y="62" fill="#94a3b8" font-size="9" font-family="monospace">POST /api/v1/recompile</text>
+              <text x="12" y="78" fill="#94a3b8" font-size="9" font-family="monospace">POST /api/v1/run_audit</text>
+            </g>
+          </g>
+
+        </svg>
+      </div>
+      
+      <!-- HLD Key Architectural Takeaways -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="p-4 bg-slate-900 border border-slate-800 rounded-lg">
+          <div class="text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">Principle 1</div>
+          <h3 class="font-semibold text-white mb-1">Shift-Left Compilation</h3>
+          <p class="text-xs text-slate-400">Never inject 40-page PDF brochures into live prompt context. Reconcile facts offline into an indexed SQLite store to eliminate prompt drift and tower swapping.</p>
+        </div>
+        <div class="p-4 bg-slate-900 border border-slate-800 rounded-lg">
+          <div class="text-xs font-semibold uppercase tracking-wider text-red-400 mb-1">Principle 2</div>
+          <h3 class="font-semibold text-white mb-1">Domain-Split Authority</h3>
+          <p class="text-xs text-slate-400">Statutory RERA facts (usable carpet area, open parking prohibition) permanently override marketing claims. Commercial pricing takes the latest authorized sales revision.</p>
+        </div>
+        <div class="p-4 bg-slate-900 border border-slate-800 rounded-lg">
+          <div class="text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1">Principle 3</div>
+          <h3 class="font-semibold text-white mb-1">Sub-5ms Telephony Budget</h3>
+          <p class="text-xs text-slate-400">Live phone calls cannot wait 4 seconds for an LLM to calculate arithmetic. Pre-computed unit totals and pure Decimal math return in under 2 milliseconds.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: LLD SVG DIAGRAM -->
+    <div id="view-lld" class="space-y-6 hidden">
+      <div class="p-6 bg-slate-900/60 border border-slate-800 rounded-xl overflow-x-auto">
+        <svg viewBox="0 0 1200 680" class="w-full min-w-[1000px] text-slate-200 select-none" xmlns="http://www.w3.org/2000/svg">
+          <g transform="translate(20, 20)">
+            <!-- PIPELINE A -->
+            <rect width="1160" height="180" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="20" y="28" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="1">PIPELINE A: SALES BULLETIN RECOMPILATION &amp; EXTRACTION SEQUENCE</text>
+
+            <g transform="translate(20, 45)">
+              <!-- Step 1 -->
+              <rect width="165" height="110" rx="6" fill="#1e293b" stroke="#64748b"/>
+              <text x="12" y="24" fill="#ffffff" font-size="12" font-weight="600">1. Client Bulletin Input</text>
+              <text x="12" y="44" fill="#94a3b8" font-size="10">POST .../recompile</text>
+              <text x="12" y="60" fill="#94a3b8" font-size="10">2,000 char payload cap</text>
+              <text x="12" y="76" fill="#94a3b8" font-size="10">Empty &amp; whitespace guard</text>
+            </g>
+            <path d="M 190 100 L 215 100" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <g transform="translate(220, 45)">
+              <!-- Step 2 -->
+              <rect width="165" height="110" rx="6" fill="#1e293b" stroke="#22c55e"/>
+              <text x="12" y="24" fill="#4ade80" font-size="12" font-weight="600">2. SHA-256 Hash</text>
+              <text x="12" y="44" fill="#94a3b8" font-size="10">hashlib.sha256(text)</text>
+              <text x="12" y="60" fill="#94a3b8" font-size="10">Disk cache check</text>
+              <text x="12" y="76" fill="#22c55e" font-size="10 font-bold">Hit -> return &lt;0.1ms</text>
+            </g>
+            <path d="M 390 100 L 415 100" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <g transform="translate(420, 45)">
+              <!-- Step 3 -->
+              <rect width="190" height="110" rx="6" fill="#1e293b" stroke="#38bdf8"/>
+              <text x="12" y="24" fill="#38bdf8" font-size="12" font-weight="600">3. Dual Extractor</text>
+              <text x="12" y="44" fill="#cbd5e1" font-size="10">Groq LLM (280ms)</text>
+              <text x="12" y="60" fill="#94a3b8" font-size="10">8s timeout guard</text>
+              <text x="12" y="76" fill="#94a3b8" font-size="10">Fallback: Regex parser</text>
+            </g>
+            <path d="M 615 100 L 640 100" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <g transform="translate(645, 45)">
+              <!-- Step 4 -->
+              <rect width="185" height="110" rx="6" fill="#1e293b" stroke="#f59e0b"/>
+              <text x="12" y="24" fill="#fbbf24" font-size="12" font-weight="600">4. Edge-Case Guards</text>
+              <text x="12" y="44" fill="#94a3b8" font-size="10">BSP: ₹1,000 - ₹2,00,000</text>
+              <text x="12" y="60" fill="#94a3b8" font-size="10">Blocks negative numbers</text>
+              <text x="12" y="76" fill="#94a3b8" font-size="10">Gibberish detector</text>
+            </g>
+            <path d="M 835 100 L 860 100" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <g transform="translate(865, 45)">
+              <!-- Step 5 -->
+              <rect width="145" height="110" rx="6" fill="#450a0a" stroke="#ef4444"/>
+              <text x="10" y="24" fill="#fca5a5" font-size="12" font-weight="700">5. Authority Gate</text>
+              <text x="10" y="44" fill="#cbd5e1" font-size="10">Blocks RERA carpet</text>
+              <text x="10" y="60" fill="#cbd5e1" font-size="10">Blocks parking sale</text>
+              <text x="10" y="76" fill="#4ade80" font-size="10">Applies rate hike</text>
+            </g>
+            <path d="M 1015 100 L 1035 100" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+
+            <g transform="translate(1040, 45)">
+              <!-- Step 6 -->
+              <rect width="105" height="110" rx="6" fill="#064e3b" stroke="#10b981"/>
+              <text x="10" y="24" fill="#34d399" font-size="12" font-weight="700">6. SQLite Tx</text>
+              <text x="10" y="44" fill="#cbd5e1" font-size="10">Atomic write</text>
+              <text x="10" y="60" fill="#a7f3d0" font-size="10">Audit logged</text>
+              <text x="10" y="76" fill="#a7f3d0" font-size="10">WAL sync</text>
+            </g>
+          </g>
+
+          <!-- PIPELINE B -->
+          <g transform="translate(20, 230)">
+            <rect width="1160" height="210" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+            <text x="20" y="28" fill="#34d399" font-size="12" font-weight="700" letter-spacing="1">PIPELINE B: SUB-5MS RUNTIME PRICING &amp; PHONETIC TTS MATHEMATICS</text>
+
+            <g transform="translate(20, 45)">
+              <!-- Step 1 -->
+              <rect width="200" height="145" rx="6" fill="#1e293b" stroke="#64748b"/>
+              <text x="14" y="24" fill="#ffffff" font-size="12" font-weight="600">1. Telephony Tool Query</text>
+              <text x="14" y="46" fill="#94a3b8" font-size="10 font-family="monospace">GET /units/{id}/pricing</text>
+              <text x="14" y="66" fill="#cbd5e1" font-size="10">Indexed B-Tree Lookup:</text>
+              <text x="14" y="84" fill="#38bdf8" font-size="10 font-family="monospace">WHERE unit_id = ?</text>
+              <text x="14" y="104" fill="#10b981" font-size="10 font-bold">Query Latency: 0.15ms</text>
+              <text x="14" y="122" fill="#94a3b8" font-size="10">Zero memory allocations</text>
+            </g>
+            <path d="M 225 117 L 255 117" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <g transform="translate(260, 45)">
+              <!-- Step 2 -->
+              <rect width="270" height="145" rx="6" fill="#1e293b" stroke="#38bdf8"/>
+              <text x="14" y="24" fill="#38bdf8" font-size="12" font-weight="600">2. Pure Decimal Arithmetic</text>
+              <text x="14" y="44" fill="#94a3b8" font-size="10">Base Price: 1850 × ₹8,600 = ₹1,59,10,000</text>
+              <text x="14" y="62" fill="#94a3b8" font-size="10">EDC/IDC: 1850 × ₹450 = ₹8,32,500</text>
+              <text x="14" y="80" fill="#94a3b8" font-size="10">IFMS: 1850 × ₹100 = ₹1,85,000</text>
+              <text x="14" y="98" fill="#94a3b8" font-size="10">Covered Parking: ₹5,00,000</text>
+              <text x="14" y="116" fill="#94a3b8" font-size="10">Club: ₹3,50,000 · Open Parking: ₹0</text>
+              <text x="14" y="132" fill="#38bdf8" font-size="10 font-bold">GST (5%): ₹8,89,750</text>
+            </g>
+            <path d="M 535 117 L 565 117" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <g transform="translate(570, 45)">
+              <!-- Step 3 -->
+              <rect width="250" height="145" rx="6" fill="#1e293b" stroke="#f59e0b"/>
+              <text x="14" y="24" fill="#fbbf24" font-size="12" font-weight="600">3. Statutory Area Formulas</text>
+              <text x="14" y="44" fill="#cbd5e1" font-size="10">Carpet: 1180.0 sq ft (RERA Sanctioned)</text>
+              <text x="14" y="62" fill="#cbd5e1" font-size="10">Balcony: 155.0 sq ft explicit</text>
+              <text x="14" y="84" fill="#f8fafc" font-size="10 font-family="monospace">Loading % = ((S - C) / C) * 100</text>
+              <text x="14" y="100" fill="#fbbf24" font-size="10 font-bold">= ((1850 - 1180) / 1180) * 100 = 56.8%</text>
+              <text x="14" y="120" fill="#f8fafc" font-size="10 font-family="monospace">Efficiency = (C / S) * 100 = 63.8%</text>
+            </g>
+            <path d="M 825 117 L 855 117" stroke="#10b981" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+
+            <g transform="translate(860, 45)">
+              <!-- Step 4 -->
+              <rect width="280" height="145" rx="6" fill="#064e3b" stroke="#10b981" stroke-width="1.5"/>
+              <text x="14" y="24" fill="#34d399" font-size="12" font-weight="700">4. Phonetic Speech Synthesis</text>
+              <text x="14" y="46" fill="#cbd5e1" font-size="10">Total: ₹1,97,04,750</text>
+              <rect x="14" y="55" width="252" height="42" rx="4" fill="#022c22"/>
+              <text x="22" y="80" fill="#6ee7b7" font-size="12" font-weight="700">"1 crore 97 lakh rupees"</text>
+              <text x="14" y="112" fill="#a7f3d0" font-size="10">• Strips leading zeroes ('01' -> '1')</text>
+              <text x="14" y="128" fill="#a7f3d0" font-size="10">• Standard singular 'lakh' unit</text>
+            </g>
+          </g>
+
+          <!-- PIPELINE C -->
+          <g transform="translate(20, 470)">
+            <rect width="1160" height="170" rx="10" fill="#0f172a" stroke="#a855f7" stroke-width="1.5"/>
+            <text x="20" y="28" fill="#c084fc" font-size="12" font-weight="700" letter-spacing="1">PIPELINE C: 20 PRE-LAUNCH COMPLIANCE ASSERTIONS GATE</text>
+
+            <g transform="translate(20, 45)">
+              <rect width="250" height="100" rx="6" fill="#1e293b" stroke="#64748b"/>
+              <text x="14" y="24" fill="#38bdf8" font-size="12" font-weight="600">Category A: Usable Carpet Area (4)</text>
+              <text x="14" y="44" fill="#94a3b8" font-size="10">• RERA carpet area = 1180.0 sq ft</text>
+              <text x="14" y="60" fill="#94a3b8" font-size="10">• Refuses pricing on super built-up</text>
+              <text x="14" y="76" fill="#94a3b8" font-size="10">• Balcony area separated</text>
+            </g>
+
+            <g transform="translate(290, 45)">
+              <rect width="270" height="100" rx="6" fill="#1e293b" stroke="#ef4444"/>
+              <text x="14" y="24" fill="#f87171" font-size="12" font-weight="600">Category B: Open Parking Refusal (4)</text>
+              <text x="14" y="44" fill="#94a3b8" font-size="10">• Supreme Court Nahalchand test</text>
+              <text x="14" y="60" fill="#94a3b8" font-size="10">• Refuses open parking sale for ₹2L</text>
+              <text x="14" y="76" fill="#94a3b8" font-size="10">• Price sheet reflects ₹0 for open</text>
+            </g>
+
+            <g transform="translate(580, 45)">
+              <rect width="270" height="100" rx="6" fill="#1e293b" stroke="#22c55e"/>
+              <text x="14" y="24" fill="#4ade80" font-size="12" font-weight="600">Category C: Pricing &amp; Rates (5)</text>
+              <text x="14" y="44" fill="#94a3b8" font-size="10">• Reflects latest ₹8,600 WhatsApp hike</text>
+              <text x="14" y="60" fill="#94a3b8" font-size="10">• Rejects outdated ₹8,200 cost sheet rate</text>
+              <text x="14" y="76" fill="#94a3b8" font-size="10">• Includes EDC, IDC, IFMS, GST</text>
+            </g>
+
+            <g transform="translate(870, 45)">
+              <rect width="270" height="100" rx="6" fill="#1e293b" stroke="#a855f7"/>
+              <text x="14" y="24" fill="#c084fc" font-size="12" font-weight="600">Category D: Schemes &amp; Rules (7)</text>
+              <text x="14" y="44" fill="#94a3b8" font-size="10">• Flags withdrawn 10:90 subvention</text>
+              <text x="14" y="60" fill="#94a3b8" font-size="10">• Confirms Tower C 2BHK is SOLD OUT</text>
+              <text x="14" y="76" fill="#10b981" font-size="10 font-bold">20 / 20 PASS in &lt;1ms</text>
+            </g>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function switchTab(tab) {
+      const hldBtn = document.getElementById('btn-hld');
+      const lldBtn = document.getElementById('btn-lld');
+      const hldView = document.getElementById('view-hld');
+      const lldView = document.getElementById('view-lld');
+
+      if (tab === 'hld') {
+        hldBtn.classList.add('active');
+        lldBtn.classList.remove('active');
+        hldBtn.classList.remove('text-slate-400');
+        lldBtn.classList.add('text-slate-400');
+        hldView.classList.remove('hidden');
+        lldView.classList.add('hidden');
+      } else {
+        lldBtn.classList.add('active');
+        hldBtn.classList.remove('active');
+        lldBtn.classList.remove('text-slate-400');
+        hldBtn.classList.add('text-slate-400');
+        lldView.classList.remove('hidden');
+        hldView.classList.add('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

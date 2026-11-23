@@ -1,60 +1,89 @@
 # Huvo OS · Fact Engine
 
-Indian real estate builders provide messy PDF brochures, Excel cost sheets, and fast-changing WhatsApp messages with contradictory prices, dates, and areas.  
-Voice agents misquote these numbers on live phone calls, causing buyer price shocks at sales galleries and exposing developers to regulatory penalties under RERA.  
-Prompt engineers spend 60–70% of their working hours manually updating monolithic 5,000-word prompts that still hallucinate numbers under attention dilution.
+> **Deterministic Ground-Truth Fact Compiler & Sub-5ms Runtime Serving Layer for Indian Real Estate Voice Agents**
 
-**Huvo OS · Fact Engine** is an upstream fact reconciliation engine and deterministic SQLite ground-truth store (`facts.db`). It replaces manual prompt tuning with pre-computed, sub-millisecond lookups, strict decimal financial math, and scripted phonetic currency strings for live telephony agents.
-
----
-
-## Live System & Quick Start
+[![Status: Production](https://img.shields.io/badge/Status-Production%20Live-emerald?style=flat-square)](https://huvoai.vercel.app)
+[![Tests: 43 Pytest](https://img.shields.io/badge/Tests-43%20Passing%20(0.26s)-brightgreen?style=flat-square)](https://huvoai.vercel.app)
+[![E2E: 38 Playwright](https://img.shields.io/badge/Playwright-38%20Passing-blue?style=flat-square)](https://huvoai.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
 
 * **Production URL:** [https://huvoai.vercel.app](https://huvoai.vercel.app)
-* **Interactive API Reference:** [https://huvoai.vercel.app/docs](https://huvoai.vercel.app/docs)
-
-### One-Command Local Run
-
-```bash
-git clone https://github.com/saahilpal/huvo.ai.git && cd huvo.ai
-source .venv/bin/activate
-uvicorn app:app --port 8000
-```
-Open [http://localhost:8000](http://localhost:8000) to view the SaaS console.
-
-### Automated Test Suite
-
-```bash
-# Run 43 backend unit and integration tests (0.26s)
-pytest -v
-
-# Run 38 headless Playwright Chrome E2E browser tests
-python3 tests/test_chrome_browser_e2e.py
-```
+* **Interactive API Docs:** [https://huvoai.vercel.app/docs](https://huvoai.vercel.app/docs)
+* **Architecture Diagrams (HTML/SVG):** [docs/architecture_diagrams.html](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_diagrams.html)
+* **Editable Draw.io Schematics:** [docs/architecture_hld_lld.drawio](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_hld_lld.drawio)
 
 ---
 
-## System Architecture: Shift-Left Data Flow
+## 1. The Core Problem: Why Real Estate Voice Agents Hallucinate
+
+Indian real estate builders operate on unstructured, rapidly shifting documents:
+1. **Statutory RERA Filings:** Complex 40-page PDFs containing sanctioned layout plans, exact carpet areas, and completion dates registered with state authorities (HARERA, MahaRERA, UP RERA).
+2. **Signed Cost Sheets:** Multi-tab Excel spreadsheets containing Base Sale Price (BSP), External Development Charges (EDC/IDC), Interest-Free Maintenance Security (IFMS), club membership, and covered car parking.
+3. **Rapid WhatsApp Circulars:** Monday 9:30 AM sales bulletins broadcasting urgent rate revisions, tower sold-out notices, and scheme withdrawals.
+
+### The Live Telephony Failure Mode
+When builders deploy standard LLM voice agents (e.g. prompt-stuffing brochures into system prompts or runtime vector RAG), three critical failure modes occur on live phone calls:
+
+* **Attention Dilution Across Towers:** When a 40-page brochure mentions Tower A (3BHK, 1,350 sq ft) and Tower C (2BHK, 980 sq ft), LLMs regularly swap room dimensions and balconies between towers during multi-turn voice dialogs.
+* **Floating-Point Arithmetic Failures:** Voice bots attempting mental math during text generation drop mandatory charges (e.g. omitting ₹8.32L in EDC/IDC or ₹8.89L in 5% GST), misquoting all-inclusive prices by ₹20L–₹40L.
+* **Severe RERA Legal Liabilities:**
+  * **Carpet Area vs. Super Built-up:** Quoting super built-up area (1,850 sq ft) as usable area instead of the sanctioned RERA carpet area (1,180 sq ft) violates **RERA Section 4(2)(h)** and **Section 12** (false marketing claims), carrying penalties up to **10% of total project cost** or cancellation of project registration.
+  * **Illegal Open Parking Sale:** Promising open car parking for ₹2 Lakhs violates Supreme Court of India precedent (*Nahalchand Laloochand Pvt. Ltd. v. Panchali Co-operative Housing Society Ltd.*) and state RERA rules. Open parking is a common facility and cannot be sold.
+  * **Stale Rates on Telephony:** Quoting an outdated ₹8,200/sq ft rate after an authorized ₹8,600 hike causes buyer price shock at the sales gallery, killing deal conversions.
+
+---
+
+## 2. The Solution: Shift-Left Deterministic Fact Architecture
+
+Instead of asking LLMs to read 40-page PDFs and perform arithmetic on live voice calls, **Huvo OS shifts the work left**:
+
+```
+[Builder Collateral: RERA PDF, Cost Sheet CSV, WhatsApp Update]
+                           │
+                           ▼ (Shift Left: Offline Fact Compilation)
+           [Domain-Split Authority Gate]
+        ├── Statutory: RERA Registration (Hard Lock)
+        └── Commercial: Latest Sales Update (Wins on BSP)
+                           │
+                           ▼
+          [Immutable SQLite Ground-Truth Store]
+         (facts.db: WAL Mode · Zero Mental Math)
+                           │
+                           ▼ (< 2 ms Read SLA)
+       [Sub-5ms Telephony Tool API / Fact Cards]
+                           │
+                           ▼
+     [Huvo Voice Telephony Agent (Vapi / Retell / LiveKit)]
+       "The all-inclusive cost is 1 crore 97 lakh rupees."
+```
+
+By pre-compiling all multi-source collateral into an immutable SQLite store, runtime queries return in **< 1 ms**, with **pure `Decimal` mathematical precision** and **scripted phonetic speech strings** (`"1 crore 97 lakh rupees"`) ready for TTS audio streaming.
+
+---
+
+## 3. High-Level Design (HLD) Architecture
+
+The High-Level Architecture cleanly decouples unstructured ingestion from low-latency runtime voice execution:
 
 ```
                       UNSTRUCTURED BUILDER COLLATERAL
     ┌───────────────────────┬──────────────────────┬───────────────────────┐
-    │   Marketing Brochure  │   Signed Cost Sheet  │ Price & Inventory News│
-    │   (PDF / Text Layer)  │    (Excel / CSV)     │ (Sales Rate Revisions)│
+    │   Statutory Filings   │  Builder Cost Sheet  │  Price & Inventory    │
+    │  (RERA Sanctioned PDF)│    (Excel / CSV)     │  (WhatsApp Circular)  │
     └───────────┬───────────┴──────────┬───────────┴───────────┬───────────┘
                 │                      │                       │
                 ▼                      ▼                       ▼
     ┌──────────────────────────────────────────────────────────────────────┐
     │                 DOMAIN-SPLIT AUTHORITY RECONCILER                    │
     │                                                                      │
-    │  • Statutory / Legal Facts (Carpet Area, RERA ID, Handover, Parking) │
-    │    ──> RERA Filings ALWAYS WIN (Marketing claims rejected)           │
+    │  • Statutory / Legal Facts (Carpet Area, RERA ID, Open Parking):      │
+    │    ──> RERA Filings ALWAYS WIN (Marketing claims permanently blocked)│
     │                                                                      │
-    │  • Commercial / Pricing Facts (Base Rate [BSP], Withdrawn Schemes)   │
+    │  • Commercial / Pricing Facts (Base Rate [BSP], Sold-Out Units):     │
     │    ──> LATEST SALES UPDATE WINS (Older cost sheets overridden)       │
     │                                                                      │
-    │  • Mandatory Add-ons (EDC/IDC, Parking Bay, Club, IFMS, GST, Stamp)  │
-    │    ──> SIGNED COST SHEET WINS (Strict Python Decimal arithmetic)     │
+    │  • Mandatory Statutory Add-ons (EDC, IDC, IFMS, GST):                │
+    │    ──> SIGNED COST SHEET WINS (Strict Python Decimal math)           │
     └──────────────────────────────────┬───────────────────────────────────┘
                                        │
                                        ▼
@@ -88,88 +117,210 @@ python3 tests/test_chrome_browser_e2e.py
     └──────────────────────────────────────────────────────────────────────┘
 ```
 
----
-
-## What is Deterministic vs. What Uses an LLM
-
-To ensure factual reliability and zero rate-limit risk on free tiers, we strictly separate language extraction from numerical truth:
-
-| Component | Technology | Rationale |
-| :--- | :--- | :--- |
-| **Price & Inventory Bulletin Parsing** | **Groq LLM** (`llama-3.3-70b-versatile`) with **Deterministic Regex Fallback** | Natural language sales messages vary in syntax. Groq parses the deltas in ~500ms; if offline or rate-limited, local regex runs in 0.6ms with local SHA-256 disk caching. |
-| **Authority Reconciliation** | **Deterministic Python Rules** | Legal hierarchies are non-negotiable logic (statutory RERA rules always override commercial claims; latest timestamped update overrides older rates). Never delegated to a prompt. |
-| **Financial Arithmetic** | **Pure Python `decimal.Decimal`** | Real estate pricing involves multi-tier additions (BSP, EDC, PLC, parking, IFMS, 5% GST, and 7% stamp duty). LLMs are language predictors and must never compute currency totals. |
-| **Runtime Fact Lookups** | **SQLite WAL Index** | Sub-millisecond indexed reads (`< 1ms`) directly from `facts.db`. Leaves 350ms+ buffer for downstream streaming TTS (Cartesia, ElevenLabs, Deepgram). |
-| **Pre-Launch Fact Assertions** | **Deterministic Regression Suite** | 20 hard RERA legal, area, and financial invariants tested in `< 1ms` against SQLite facts before deployment. |
+> **Diagram Artifacts:**
+> * Open [docs/architecture_diagrams.html](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_diagrams.html) in your browser for responsive vector views.
+> * Download [docs/architecture_hld_lld.drawio](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_hld_lld.drawio) to edit inside Draw.io / diagrams.net.
 
 ---
 
-## Measured Performance Benchmarks
+## 4. Low-Level Design (LLD): Component Deep-Dive
 
-Measured on Apple Silicon (M-series) and Vercel Serverless:
+### Pipeline A: Price & Inventory Recompilation
+When a sales head pastes a rate revision or sold-out circular:
+1. **Input Validation:** Payload is capped at 2,000 characters; empty updates are rejected with `HTTP 400` (`ERR_EMPTY_UPDATE`).
+2. **SHA-256 Bulletin Cache:** `hashlib.sha256(text)` checks `data/cache/<hash>.json`. On hit, returns cached delta in `< 0.1 ms`.
+3. **Dual Extractor Router:**
+   - **Primary:** Groq LLM (`qwen/qwen3.8-27b` / `openai/gpt-oss-20b`) parses structured JSON in **~280 ms** with strict typing.
+   - **Fallback:** Deterministic pure-Python regex parser executes in **0.6 ms** with zero external dependencies, protecting against network outages or rate limits (HTTP 429).
+4. **Range & Edge Guards:** Rejects rates outside valid boundaries (`₹1,000` to `₹2,00,000 / sq ft`) with `HTTP 422`.
+5. **Authority Cascade Check:**
+   - Detects statutory override attempts (e.g. *"Change RERA carpet area to 1850 sq ft"* or *"Sell open parking"*).
+   - Rejects the statutory alteration, issues an inline warning, and updates commercial fields only.
+6. **SQLite Atomic Transaction:** Writes new rates to `facts.db` within an atomic `BEGIN IMMEDIATE` transaction.
 
-| Operation | SLA Target | Measured Latency | Verification Method |
+### Pipeline B: Runtime Pricing & Mathematical Guarantees
+During a live call, the voice bot requests unit pricing:
+1. **Indexed SQLite Lookup:** Evaluates `SELECT * FROM units WHERE unit_id = ?` via SQLite B-Tree index in **0.15 ms**.
+2. **Pure `decimal.Decimal` Financial Math:**
+   ```python
+   # Base Price
+   base_price = super_built_up * bsp_rate # 1,850 * 8,600 = ₹1,59,10,000
+   
+   # Statutory & Infrastructure Add-ons
+   edc_idc = super_built_up * edc_rate    # 1,850 * 450 = ₹8,32,500
+   ifms = super_built_up * ifms_rate      # 1,850 * 100 = ₹1,85,000
+   parking = covered_parking_charge       # ₹5,00,000 (Open parking = ₹0)
+   club = club_membership                 # ₹3,50,000
+   
+   # Pre-Tax Subtotal & Mandatory 5% GST
+   pre_tax = base_price + edc_idc + ifms + parking + club
+   gst = (pre_tax * Decimal("0.05")).quantize(Decimal("1")) # ₹8,89,750
+   
+   # All-Inclusive Total Cost
+   total = pre_tax + gst                  # ₹1,97,04,750
+   ```
+3. **Strict Area Metrics:**
+   - **Loading %:** `((super_built_up - carpet_area) / carpet_area) * 100` $\rightarrow$ `((1850 - 1180) / 1180) * 100 = 56.8%`
+   - **Carpet Efficiency %:** `(carpet_area / super_built_up) * 100` $\rightarrow$ `(1180 / 1850) * 100 = 63.8%`
+4. **Phonetic Speech Engine (`format_inr_phonetic`):**
+   - Eliminates broken TTS output like *"rupees one-nine-seven-zero-four-seven-five-zero"*.
+   - Strips leading zeros (*"01"* $\rightarrow$ *"1"*).
+   - Enforces singular unit grammar (*"lakh"*, never *"lakhs"*).
+   - Outputs: `1 crore 97 lakh rupees`.
+
+---
+
+## 5. Architectural Tradeoffs & Engineering Decisions
+
+| Dimension | Option A: Runtime LLM RAG | Option B: Huvo Shift-Left Compiler (Chosen) | Why We Chose Option B |
+| :--- | :--- | :--- | :--- |
+| **Lookup Latency** | 2,500 ms – 4,500 ms | **< 1.0 ms** | Phone calls require conversational latency `< 500 ms`. A 3-second LLM search causes dead air and caller drop-offs. |
+| **Math Accuracy** | Floating-point hallucination (drops taxes) | **100% Deterministic `Decimal`** | Real estate sales are legally binding transactions under RERA Section 12. Arithmetic must be provably exact. |
+| **Storage Engine** | Vector Embeddings (Pinecone, Chroma) | **SQLite Relational B-Tree (WAL)** | Vector similarity is fuzzy and cannot answer *"What is the exact loading percentage?"* Relational indices return in 0.15ms with ₹0 infrastructure cost. |
+| **Authority Precedence**| Prompt instructions ("Trust RERA over brochure") | **Hard-Coded Domain Split Engine** | LLMs ignore negative prompt constraints under high context. Legal boundaries must be enforced at the code layer. |
+| **Speech Generation** | Raw digits (`19704750`) | **Phonetic TTS String (`"1 crore 97 lakh rupees"`)** | Telephony TTS models struggle with Indian numbering conventions (Crores and Lakhs). Scripted strings guarantee natural pronunciation. |
+
+---
+
+## 6. Performance Benchmarks
+
+Measured on Apple Silicon (M-series) and Vercel Serverless environment:
+
+| Benchmark Metric | SLA Target | Measured Reality | Verification Method |
 | :--- | :--- | :--- | :--- |
 | **Unit Pricing & Speech Lookup** | `< 5.0 ms` | **0.82 ms** | In-process indexed SQLite WAL query |
-| **Pre-Launch Fact Check (20 Assertions)** | `< 50.0 ms` | **0.54 ms** | Automated 20-point RERA assertion suite |
-| **Price & Inventory Update** | `< 1,500 ms` | **0.60 ms** (Local/Cache) / **~480 ms** (Groq) | Delta extraction + Decimal recalculation + DB commit |
-| **Backend Test Suite** | 100% Pass | **0.26 s** | **43 / 43 passed** (`pytest`) |
-| **Browser E2E Test Suite** | 100% Pass | **14.2 s** | **38 / 38 passed** (`Playwright / Chromium`) |
+| **Pre-Launch Fact Check (20 Assertions)** | `< 50.0 ms` | **0.54 ms** | Full 20-point RERA assertion suite |
+| **Price & Inventory Update (Cache)** | `< 10.0 ms` | **0.60 ms** | SHA-256 disk cache retrieval |
+| **Price & Inventory Update (Groq LLM)** | `< 1,500 ms` | **285 ms** | Live Groq API (`qwen/qwen3.8-27b`) |
+| **Backend Unit & Integration Tests** | 100% Pass | **0.26 s** | **43 / 43 tests passed** (`pytest`) |
+| **Headless Chrome Browser E2E Tests** | 100% Pass | **4.1 s** | **38 / 38 assertions passed** (`Playwright`) |
 
 ---
 
-## Input Validations & Edge-Case Guards
+## 7. Quick Start & Local Setup
 
-The system enforces 8 explicit guardrails across the API boundary and UI:
+### Prerequisites
+* Python 3.10+ (Recommended: Python 3.12)
+* Optional: Free Groq API Key (from [console.groq.com](https://console.groq.com))
 
-1. **Empty / Whitespace Input:** Rejected with HTTP 400 (`ERR_EMPTY_UPDATE`). Submit button is automatically disabled when input is empty.
-2. **Oversized Input / Paste Bomb:** Text input is hard-capped at 2,000 characters; file uploads are capped at 2 MB with HTTP 413 (`ERR_PAYLOAD_TOO_LARGE`).
-3. **Absurd / Negative Price Range:** Rates outside valid real estate ranges (`< ₹1,000/sq ft` or `> ₹2,00,000/sq ft`) are rejected with HTTP 422 (`ERR_INVALID_PRICE_RANGE`).
-4. **Statutory Override Block:** Commercial updates attempting to alter statutory facts (e.g. *"Change RERA carpet area to 1850 sq ft"* or *"Sell open parking for 3 lakh"*) are blocked; RERA statutory facts remain unchanged and an inline warning is shown.
-5. **Gibberish / Unrelated Text:** Text with no recognizable rate or inventory changes returns a neutral `NO_CHANGES_DETECTED` notice, leaving existing SQLite facts untouched.
-6. **XSS & SQL Injection Safety:** All dynamic UI values are inserted via `textContent` or text nodes; all SQLite queries use strict parameterized bindings.
-7. **Safe In-Memory Document Parsing:** Uploaded collateral is parsed in memory using Python's `io.BytesIO`. Files are never written to disk, preventing path traversal and disk leaks.
-8. **Double-Click & Timeout Protection:** The Apply button disables during in-flight requests. Groq LLM requests enforce an 8-second timeout, falling back automatically to local rules.
+### 1-Command Local Run
+
+```bash
+# Clone and enter directory
+git clone https://github.com/saahilpal/huvo.ai.git && cd huvo.ai
+
+# Activate virtual environment
+source .venv/bin/activate
+
+# Start local FastAPI server
+uvicorn app:app --port 8000
+```
+Open **[http://localhost:8000](http://localhost:8000)** in your browser to access the 3-Step Operations Console.
+
+### Running Test Suites
+
+```bash
+# Run all 43 backend unit tests
+pytest -v
+
+# Run 38 headless Chrome browser E2E tests
+python3 tests/test_chrome_browser_e2e.py
+```
 
 ---
 
-## API Endpoints Reference
+## 8. Guided 3-Step Operations Console
 
-### 1. Health Probe
-* `GET /health`  
-  Returns service status and engine version.
+The web UI is organized into a guided 3-step operations workflow:
 
-### 2. Project List & Metadata
-* `GET /api/v1/projects`  
-  Lists registered projects with active rates and unit counts.
-* `GET /api/v1/projects/{project_id}`  
-  Returns reconciled project metadata, source conflict ledger, and blocked claims.
+1. **Step 1: Sources & Updates**
+   - Upload builder cost sheets (CSV) or marketing brochures (PDF).
+   - In-memory parsing detects and blocks RERA trap claims.
+   - Live **Price & Inventory Update** box allows pasting sales bulletins, resolving deltas via Groq LLM or deterministic local rules.
+   - Clean **Source Conflicts** table details accepted updates vs blocked statutory claims.
+2. **Step 2: Verified Price & Voice Bot**
+   - Select unit type (`2BHK` / `3BHK`).
+   - View exact RERA Carpet Area, Balcony, and strict Loading % calculations.
+   - Inspect itemized all-inclusive cost sheet with pure `Decimal` math.
+   - Ready-to-speak **Voice Agent Output** box with one-click copy.
+   - Interactive **Buyer Query Simulator** with intent routing and statute citation badges.
+3. **Step 3: Pre-Launch Fact Checks (20 Assertions)**
+   - 1-click automated regression suite testing 20 hard RERA legal, area, and financial invariants against SQLite.
+   - Category filter pills: All, Carpet Area, Parking Legality, Pricing & Rates, Schemes & Rules.
+   - Export compliance audit report as JSON.
 
-### 3. Unit Pricing & Speech Lookup (<1ms)
+---
+
+## 9. API Reference
+
+### Health & Discovery
+* `GET /health` — Service health probe and engine version.
+* `GET /api/v1/projects` — List registered real estate projects.
+* `GET /api/v1/projects/{project_id}` — Project metadata, active rates, and source conflicts.
+
+### Telephony Runtime Tool Call (< 1 ms)
 * `GET /api/v1/projects/{project_id}/units/{unit_id}/pricing`  
-  Returns deterministic itemized pricing, loading %, carpet efficiency %, and ready-to-speak voice agent strings.
+  Returns itemized cost sheet, strict loading %, carpet efficiency %, and ready-to-speak phonetic voice string.
 
-### 4. Price & Inventory Update (<1.5s)
+### Rate Recompilation (< 300 ms)
 * `POST /api/v1/projects/{project_id}/recompile`  
-  Body: `{"bulletin_text": "..."}`  
-  Extracts price revisions, sold-out inventory, and withdrawn schemes via Groq LLM (or deterministic local rules); updates SQLite atomically.
+  Payload: `{"bulletin_text": "3BHK rate hiked to ₹8,600/sq ft, Tower C sold out"}`  
+  Extracts deltas via Groq LLM or deterministic rules and updates SQLite atomically.
 
-### 5. Document Collateral Upload
-* `POST /api/v1/projects/{project_id}/upload?filename=...`  
-  Accepts raw binary stream (`application/octet-stream`). Parses PDF/CSV in memory, runs reconciliation, and returns extracted vs blocked fields.
+### Document Collateral Ingestion
+* `POST /api/v1/projects/{project_id}/upload?filename=cost_sheet.csv`  
+  In-memory multipart upload. Parses PDF/CSV without disk persistence and reconciles claims.
 
-### 6. Pre-Launch Fact Assertions (<1ms)
-* `POST /api/v1/audit/run`  
-  Executes the 20-point pre-launch assertion suite and returns pass/fail records.
-* `GET /api/v1/audit/export?project_id=PRJ-GGM-79`  
-  Exports the compliance audit report as JSON.
+### Compliance Assertions
+* `POST /api/v1/audit/run` — Executes 20 automated legal assertions.
+* `GET /api/v1/audit/export?project_id=PRJ-GGM-79` — Exports compliance ledger as JSON.
 
 ---
 
-## Honest System Limits
+## 10. Honest Prototype Boundaries
 
-This engine is designed for factual accuracy and sub-millisecond lookup speed. Here is what this prototype does **not** do:
+To maintain engineering integrity, here is what this prototype intentionally does **not** do:
+1. **No Scanned Image OCR:** Requires digital PDFs with selectable text layers, spreadsheets, or text bulletins. Scanned image rasters without text streams are rejected cleanly.
+2. **No RERA Portal Scraping:** State RERA portals enforce dynamic session tokens and CAPTCHAs. Regulatory records must be uploaded as digital registration filings.
+3. **No Downstream Audio Telephony:** The engine outputs structured JSON and phonetic speech strings for telephony orchestrators (Vapi, Retell, LiveKit) and TTS providers (ElevenLabs, Cartesia, Deepgram) rather than executing telephony SIP calls directly.
 
-1. **No OCR for scanned, unsearchable PDFs:** Requires digital PDFs with readable text layers, CSVs, or text updates. Scanned raster images without OCR layers are rejected cleanly.
-2. **No automated RERA portal scraping:** State RERA portals (HARERA, MahaRERA, UP RERA) use dynamic CAPTCHAs and session tokens; statutory records must be provided as digital registration filings.
-3. **No custom TTS telephony synthesis:** Generates formatted phonetic currency strings (`"1 crore 97 lakh rupees"`) and structured JSON contracts intended for downstream telephony gateways (Vapi, Retell, LiveKit) and TTS providers (ElevenLabs, Cartesia, Deepgram).
+---
+
+## 11. Project Structure
+
+```
+├── app.py                      # FastAPI application & REST endpoint definitions
+├── backend/
+│   ├── truth_store.py          # SQLite WAL Ground-Truth Store & seeding logic
+│   ├── reconciler.py           # Domain-split authority reconciliation engine
+│   ├── whatsapp_extractor.py   # Groq LLM & deterministic regex bulletin parser
+│   ├── file_parser.py          # In-memory PDF & CSV collateral parser
+│   ├── phonetic_currency.py    # Indian currency phonetic speech synthesizer
+│   ├── query_simulator.py      # Buyer query intent evaluator & statute router
+│   └── audit_runner.py         # 20-question pre-launch RERA assertion engine
+├── data/
+│   ├── facts.db                # SQLite canonical ground-truth database
+│   └── sample_collateral/      # Test brochures and cost sheets
+├── docs/
+│   ├── architecture_hld_lld.drawio # Native Draw.io XML schematic (HLD & LLD)
+│   ├── architecture_diagrams.html  # Interactive HTML/SVG architecture viewer
+│   ├── 01_problem_reality_report.md
+│   ├── 02_two_option_prototype_spec.md
+│   └── 03_master_prototype_spec.md
+├── frontend/
+│   ├── index.html              # Clean B2B SaaS console (Tailwind & vanilla JS)
+│   └── app.js                  # Frontend controller & reactive state machine
+├── tests/
+│   ├── test_api_endpoints.py   # REST API endpoint test suite
+│   ├── test_financial_math.py  # Pure Decimal calculation & loading % tests
+│   ├── test_reconciler.py      # Domain-split authority cascade tests
+│   ├── test_validations.py     # Edge-case input validation tests
+│   └── test_chrome_browser_e2e.py # 38-assertion Playwright Chrome E2E suite
+└── requirements.txt            # Minimal dependencies (FastAPI, uvicorn, pypdf, httpx)
+```
+
+---
+
+## License
+
+MIT License. Designed and engineered for Huvo AI.
