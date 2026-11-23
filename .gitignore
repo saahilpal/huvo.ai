@@ -10,3 +10,4 @@ node_modules/
 *.db-wal
 data/cache/
 .vercel
+screenshots/
