@@ -128,6 +128,14 @@ class Reconciler:
         })
 
         # 3. Statutory Open Parking Prohibitions
+        is_noida = "NOI" in self.project_id or "UPRERA" in rera.get("rera_registration_number", "") or "Uttar Pradesh" in rera.get("authority", "")
+        if is_noida:
+            parking_legal_ref = "RERA Section 2(n) & Supreme Court (Nahalchand Laloochand)"
+            parking_rule = "Supreme Court of India (Nahalchand Laloochand) & UP RERA Section 2(n): Open parking is common area and cannot be sold"
+        else:
+            parking_legal_ref = "Supreme Court of India & MahaRERA/HARERA Order 38/2023"
+            parking_rule = "Supreme Court of India & MahaRERA/HARERA Order 38/2023: Open parking is common area and cannot be sold"
+
         reconciliation_diffs.append({
             "fact_type": "Statutory Fact",
             "field_name": "Open Car Parking Allotment",
@@ -135,15 +143,15 @@ class Reconciler:
             "cost_sheet_val": "Not itemized / Non-saleable",
             "rera_val": "Common Area (Prohibited to sell/charge)",
             "whatsapp_val": "Strictly do not promise open parking",
-            "resolved_val": "UNAVAILABLE_BY_LAW (₹0 / Common Area)",
-            "resolution_rule": "Supreme Court of India & MahaRERA/HARERA Order 38/2023: Open parking is common area and cannot be sold",
+            "resolved_val": "Not Saleable (RERA) (₹0 / Common Area)",
+            "resolution_rule": parking_rule,
             "overruled_source": "Brochure Marketing Offer"
         })
         
         negative_constraints.append({
             "constraint_type": "STATUTORY_PROHIBITION",
             "rule_text": "DO NOT sell or charge for open parking spaces. All units receive 1 reserved covered bay.",
-            "legal_reference": "Supreme Court of India & MahaRERA/HARERA Order 38/2023",
+            "legal_reference": parking_legal_ref,
             "active": True
         })
 

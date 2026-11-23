@@ -45,11 +45,11 @@ def format_indian_currency_phonetic(amount: Union[int, float, Decimal]) -> str:
     """Converts raw integer amount into natural phonetic Indian speech.
     
     Examples:
-    - 19686800 -> "1 crore 97 lakhs rupees"
-    - 20600000 -> "2 crore 06 lakhs rupees"
-    - 16400000 -> "1 crore 64 lakhs rupees"
-    - 8500000  -> "85 lakhs rupees"
-    - 400000   -> "4 lakhs rupees"
+    - 19686800 -> "1 crore 97 lakh rupees"
+    - 20600000 -> "2 crore 6 lakh rupees"
+    - 16400000 -> "1 crore 64 lakh rupees"
+    - 8500000  -> "85 lakh rupees"
+    - 400000   -> "4 lakh rupees"
     - 75000    -> "75 thousand rupees"
     """
     amt = int(round(Decimal(str(amount))))
@@ -76,7 +76,7 @@ def format_indian_currency_phonetic(amount: Union[int, float, Decimal]) -> str:
         
         if lakhs > 0:
             lakh_str = str(lakhs)
-            lakh_label = "lakh" if lakhs < 10 else "lakhs"
+            lakh_label = "lakh"
             parts.append(f"{lakh_str} {lakh_label}")
     elif amt >= 100000:
         # Lakhs (>= 100,000)
@@ -86,7 +86,7 @@ def format_indian_currency_phonetic(amount: Union[int, float, Decimal]) -> str:
         if thousands >= 100:
             lakhs += 1
             thousands = 0
-        lakh_label = "lakh" if lakhs == 1 else "lakhs"
+        lakh_label = "lakh"
         parts.append(f"{lakhs} {lakh_label}")
         if thousands > 0:
             parts.append(f"{thousands} thousand")

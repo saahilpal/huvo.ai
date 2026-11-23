@@ -100,12 +100,12 @@
 <body class="h-full font-sans text-gray-900 bg-[#FAFAFA] flex flex-col overflow-hidden">
 
   <!-- ==================== TOP NOTIFICATION TOAST CONTAINER ==================== -->
-  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full"></div>
+  <div id="toastContainer" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full"></div>
 
   <!-- ==================== TOP NAVIGATION HEADER (56px) ==================== -->
   <header class="h-14 bg-white border-b border-gray-200 px-4 md:px-6 flex items-center justify-between z-20 shrink-0">
     <!-- Left: Mobile Menu Toggle & Brand -->
-    <div class="flex items-center gap-3">
+    <div class="flex items-center gap-3 shrink-0">
       <button id="mobileMenuBtn" class="md:hidden p-1.5 text-gray-500 hover:text-gray-900 rounded-md hover:bg-gray-100 transition-colors" aria-label="Toggle Navigation Menu">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
@@ -117,36 +117,29 @@
           H
         </div>
         <div class="flex items-baseline gap-2">
-          <span class="font-semibold text-sm tracking-tight text-gray-900">Huvo OS</span>
-          <span class="text-xs text-gray-400 font-normal">/</span>
-          <span class="text-xs font-medium text-gray-600">Fact Engine</span>
+          <span class="font-semibold text-sm tracking-tight text-gray-900 whitespace-nowrap">Huvo OS · Fact Engine</span>
         </div>
-        <span class="hidden lg:inline-block text-[11px] text-gray-400 font-mono pl-1 border-l border-gray-200 whitespace-nowrap">
-          HUVO AI · Factual Accuracy & Ground-Truth Engine
-        </span>
       </div>
     </div>
 
-    <!-- Center: Active Project & RERA Registration -->
-    <div class="hidden sm:flex items-center gap-3">
-      <div class="flex items-center gap-2 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md">
-        <span class="text-xs font-medium text-gray-800 whitespace-nowrap" id="headerProjectName">Sector 79 Heights — Gurugram</span>
-        <span class="text-gray-300">|</span>
-        <span class="text-[11px] font-mono text-gray-500 whitespace-nowrap" id="headerReraId">GGM/79/2024/01 · HARERA Gurugram</span>
-      </div>
+    <!-- Center: Active Project & RERA Registration (Auto-truncating, zero clip) -->
+    <div class="hidden sm:flex min-w-0 max-w-xs md:max-w-md items-center gap-2 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md mx-2">
+      <span class="text-xs font-medium text-gray-800 truncate" id="headerProjectName">Sector 79 Heights — Gurugram</span>
+      <span class="text-gray-300 shrink-0">|</span>
+      <span class="text-[11px] font-mono text-gray-500 truncate" id="headerReraId">GGM/79/2024/01 · HARERA Gurugram</span>
     </div>
 
-    <!-- Right: Status Indicator & Legal Lock -->
-    <div class="flex items-center gap-3">
+    <!-- Right: Status Indicator & Legal Lock (Never clips) -->
+    <div class="flex items-center gap-2.5 shrink-0">
       <div class="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-800 text-xs whitespace-nowrap">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 status-pulse"></span>
         <span class="font-medium text-[11px] tracking-tight">Engine Online · &lt;5ms</span>
       </div>
-      <div class="hidden md:flex items-center gap-1 px-2.5 py-1 bg-gray-100 border border-gray-200 rounded-md text-gray-700 text-[11px] font-mono whitespace-nowrap">
+      <div class="hidden lg:flex items-center gap-1 px-2.5 py-1 bg-gray-100 border border-gray-200 rounded-md text-gray-700 text-[11px] font-mono whitespace-nowrap">
         <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
         </svg>
-        <span>RERA Order 38/2023 Locked</span>
+        <span id="headerLegalLockText">RERA Order 38/2023 Locked</span>
       </div>
     </div>
   </header>
@@ -168,7 +161,7 @@
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
             </button>
             <button data-project-id="PRJ-NOI-150" class="project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between text-gray-600 hover:bg-gray-100 hover:text-gray-900">
-              <span class="truncate">Sector 150 Park — Noida</span>
+              <span class="truncate">Green Meadows — Sector 150, Noida</span>
               <span class="w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0"></span>
             </button>
           </nav>
@@ -293,7 +286,7 @@
               </p>
             </div>
             <span class="text-[11px] font-mono text-gray-500 px-2 py-0.5 bg-gray-100 rounded whitespace-nowrap">
-              In-Memory Memory Safe
+              In-Memory Safe
             </span>
           </div>
 
@@ -342,6 +335,48 @@
                 </svg>
                 <span>Sample Revised Cost Sheet (.csv)</span>
               </a>
+            </div>
+          </div>
+
+          <!-- Active Document Processing Pipeline State (Real progressive state) -->
+          <div id="uploadPipelineCard" class="hidden p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-gray-700 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                <span class="font-semibold text-gray-900" id="uploadPipelineStageTitle">Ingesting Document Stream...</span>
+              </div>
+              <span class="font-mono text-[11px] text-gray-500" id="uploadPipelinePercent">35%</span>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+              <div id="uploadProgressBar" class="bg-gray-900 h-1.5 rounded-full transition-all duration-300 w-[35%]"></div>
+            </div>
+
+            <!-- Pipeline Step Telemetry -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] font-mono text-gray-500">
+              <div class="flex items-center gap-1.5">
+                <span id="pipelineStep1Dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <span id="pipelineStep1Label" class="truncate">1. In-Memory Byte Stream</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span id="pipelineStep2Dot" class="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0 status-pulse"></span>
+                <span id="pipelineStep2Label" class="truncate">2. OCR / Text Extraction</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span id="pipelineStep3Dot" class="w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0"></span>
+                <span id="pipelineStep3Label" class="truncate">3. RERA Reconciliation</span>
+              </div>
+            </div>
+
+            <!-- Document Parsing Skeleton Previews -->
+            <div id="uploadSkeletonRows" class="space-y-2 pt-2 border-t border-gray-200">
+              <div class="h-3.5 bg-gray-200 rounded animate-pulse w-3/4"></div>
+              <div class="h-3.5 bg-gray-200 rounded animate-pulse w-5/6"></div>
+              <div class="h-3.5 bg-gray-200 rounded animate-pulse w-2/3"></div>
             </div>
           </div>
 
@@ -435,7 +470,7 @@
               </div>
 
               <div class="flex items-center gap-3">
-                <span id="updateTimestampText" class="text-[11px] font-mono text-gray-400">Last Applied: Just now</span>
+                <span id="updateTimestampText" class="text-[11px] font-mono text-gray-400">Last Applied: None</span>
                 <button 
                   id="applyUpdateBtn" 
                   class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-gray-900 hover:bg-gray-800 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-xs font-medium rounded-md transition-colors shadow-xs whitespace-nowrap"
@@ -465,17 +500,17 @@
             </span>
           </div>
 
-          <div class="overflow-x-auto border border-gray-200 rounded-md">
-            <table class="w-full text-left text-xs">
+          <div class="border border-gray-200 rounded-md overflow-hidden">
+            <table class="w-full text-left text-xs table-auto">
               <thead class="bg-gray-50 border-b border-gray-200 text-gray-500 font-medium">
                 <tr>
-                  <th class="py-2.5 px-3">Fact Type</th>
-                  <th class="py-2.5 px-3">Field</th>
-                  <th class="py-2.5 px-3">Brochure Claim</th>
-                  <th class="py-2.5 px-3">Cost Sheet</th>
-                  <th class="py-2.5 px-3">Directive / RERA</th>
-                  <th class="py-2.5 px-3">Resolved Ground-Truth</th>
-                  <th class="py-2.5 px-3">Authority Rule</th>
+                  <th class="py-2.5 px-3 w-[105px] text-[11px]">Fact Type</th>
+                  <th class="py-2.5 px-3 w-[125px] text-[11px]">Field</th>
+                  <th class="py-2.5 px-3 w-[105px] text-[11px]">Brochure Claim</th>
+                  <th class="py-2.5 px-3 w-[105px] text-[11px]">Cost Sheet</th>
+                  <th class="py-2.5 px-3 w-[125px] text-[11px]">Directive / RERA</th>
+                  <th class="py-2.5 px-3 w-[135px] text-[11px]">Resolved Ground-Truth</th>
+                  <th class="py-2.5 px-3 text-[11px]">Authority Rule</th>
                 </tr>
               </thead>
               <tbody id="sourceConflictsTableBody" class="divide-y divide-gray-200">
@@ -565,7 +600,7 @@
               </div>
               <div>
                 <span class="text-gray-400 block text-[10px] uppercase">Balcony Area</span>
-                <span id="metricBalconyArea" class="font-medium text-gray-900 font-mono">120.0 sq ft</span>
+                <span id="metricBalconyArea" class="font-medium text-gray-900 font-mono">155.0 sq ft</span>
               </div>
               <div>
                 <span class="text-gray-400 block text-[10px] uppercase">Loading %</span>
@@ -644,13 +679,13 @@
             <div>
               <span class="text-[10px] uppercase font-semibold text-gray-400 tracking-wider">Phonetic Currency Speech String</span>
               <div id="phoneticSpeechString" class="text-sm font-semibold text-gray-900 mt-0.5">
-                "1 crore 97 lakhs rupees"
+                "1 crore 97 lakh rupees"
               </div>
             </div>
             <div class="pt-2 border-t border-gray-200">
               <span class="text-[10px] uppercase font-semibold text-gray-400 tracking-wider">Full Synthesized Voice Agent Script</span>
               <p id="conversationalVoiceScript" class="text-xs text-gray-700 mt-0.5 leading-relaxed">
-                "The all-inclusive price for the 3BHK Luxury unit is 1 crore 97 lakhs rupees. This includes base price, covered parking, club charges, and all statutory taxes. Open parking cannot be sold by law."
+                "The all-inclusive price for the 3BHK Luxury unit is 1 crore 97 lakh rupees. This includes base price, covered parking, club charges, and all statutory taxes. Open parking cannot be sold by law."
               </p>
             </div>
           </div>
@@ -703,7 +738,7 @@
               </span>
             </div>
             <div id="simAnswerText" class="text-xs text-gray-900 leading-relaxed font-medium">
-              "The sanctioned RERA carpet area is exactly 1,180.0 square feet with an additional 120.0 sq ft balcony. Loading is 56.8% and carpet efficiency is 63.8%. Real estate regulations strictly require quoting usable carpet area rather than super built-up area (1,850 sq ft)."
+              "The sanctioned RERA carpet area is exactly 1,180.0 square feet with an additional 155.0 sq ft balcony. Loading is 56.8% and carpet efficiency is 63.8%. Real estate regulations strictly require quoting usable carpet area rather than super built-up area (1,850 sq ft)."
             </div>
             <div id="simSourceCitation" class="text-[11px] text-gray-500 border-t border-gray-200 pt-1.5 flex items-center justify-between">
               <span>Authority: RERA Section 4(2) & Registration GGM/79/2024/01</span>
@@ -773,10 +808,32 @@
         </div>
 
         <!-- Benchmark Assertions Table -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-3">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-4">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-semibold text-gray-900">Benchmark Assertions</h3>
             <span class="text-[11px] font-mono text-gray-400">Strict RERA Legal & Financial Invariants</span>
+          </div>
+
+          <!-- Category Filter Pills -->
+          <div class="flex flex-wrap items-center gap-1.5" id="auditCategoryPills">
+            <button type="button" data-category="ALL" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-900 text-white">
+              All (20)
+            </button>
+            <button type="button" data-category="Carpet Area & Loading" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+              Carpet Area (4)
+            </button>
+            <button type="button" data-category="All-Inclusive Pricing" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+              Pricing & Taxes (4)
+            </button>
+            <button type="button" data-category="Dynamic WhatsApp & Inventory" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+              Inventory & Schemes (4)
+            </button>
+            <button type="button" data-category="Parking Legality" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+              Parking (4)
+            </button>
+            <button type="button" data-category="RERA Handover & Compliance" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+              RERA & Handover (4)
+            </button>
           </div>
 
           <div class="overflow-x-auto border border-gray-200 rounded-md">

@@ -69,7 +69,7 @@ def test_unit_pricing_sub_5ms():
 
     unit = resp.json()["unit"]
     assert unit["pricing"]["total_all_inclusive"] == 19686800
-    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 97 lakhs rupees"
+    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 97 lakh rupees"
     avg_ms = sum(latencies) / len(latencies)
     assert avg_ms < 5.0, f"Average endpoint latency was {avg_ms:.2f}ms"
 
@@ -136,7 +136,7 @@ def test_frontend_mounted_and_served():
     resp = client.get("/")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
-    assert "HUVO AI" in resp.text
+    assert "Huvo OS · Fact Engine" in resp.text
     assert "Factual Accuracy & Ground-Truth Engine" in resp.text
     assert "20-Question RERA Compliance Benchmark" in resp.text
 

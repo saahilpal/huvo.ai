@@ -118,7 +118,7 @@ def evaluate_buyer_query(project_data: Dict[str, Any], question: str, unit_id: O
     # 5. ALL-INCLUSIVE PRICING INTENT
     if re.search(r"\b(?:price|cost|all-inclusive|rate|bsp|total|amount|how\s*much)\b", q_lower):
         total_inr = p.get("formatted_inr", "1,96,86,800")
-        speech = p.get("phonetic_speech_text", "1 crore 97 lakhs rupees")
+        speech = p.get("phonetic_speech_text", "1 crore 97 lakh rupees")
         answer = (
             f"The complete all-inclusive price for the {unit_name} is {speech} (₹{total_inr}). "
             f"This includes base sale price at ₹{bsp_rate:,}/sq ft, EDC/IDC, covered car parking, club membership, IFMS, 5% GST, and 7% stamp duty."

@@ -14,6 +14,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
+ROOT_DIR = Path(__file__).resolve().parent
+
+# Lightweight .env loader without third-party dependencies
+def _load_env_file():
+    env_file = ROOT_DIR / ".env"
+    if env_file.exists():
+        try:
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip("'\"")
+                    if k and k not in os.environ:
+                        os.environ[k] = v
+        except Exception:
+            pass
+
+_load_env_file()
+
 from backend.truth_store import TruthStore
 from backend.audit_runner import AuditRunner
 from backend.file_parser import parse_uploaded_file, FileParseError

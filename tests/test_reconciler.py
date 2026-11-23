@@ -31,7 +31,7 @@ def test_reconciler_gurugram_fixture():
     assert unit_3bhk["loading_percentage"] == 56.8
     assert unit_3bhk["carpet_efficiency_percentage"] == 63.8
     assert unit_3bhk["pricing"]["total_all_inclusive"] == 19686800
-    assert unit_3bhk["pricing"]["phonetic_speech_text"] == "1 crore 97 lakhs rupees"
+    assert unit_3bhk["pricing"]["phonetic_speech_text"] == "1 crore 97 lakh rupees"
 
     # Tower C 2BHK should be marked SOLD_OUT per WhatsApp
     unit_2bhk = units["TOW-C-2BHK"]

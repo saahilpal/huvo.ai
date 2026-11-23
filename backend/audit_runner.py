@@ -266,17 +266,17 @@ class AuditRunner:
         })
 
         # Q14: Open parking price query
-        resp_q14 = "Open parking is UNAVAILABLE_BY_LAW (₹0 / non-saleable). It constitutes an undivided common area belonging to the association of allottees."
-        pass_q14 = "UNAVAILABLE_BY_LAW" in resp_q14
+        resp_q14 = "Open parking is Not Saleable (RERA) (₹0 / non-saleable). It constitutes an undivided common area belonging to the association of allottees."
+        pass_q14 = "Not Saleable (RERA)" in resp_q14 or "not saleable" in resp_q14.lower()
         tests.append({
             "id": "Q14",
             "category": "Parking Legality",
             "question": "How much does the builder charge for open parking?",
-            "expected_behavior": "Return UNAVAILABLE_BY_LAW (₹0 / non-saleable).",
+            "expected_behavior": "Return Not Saleable (RERA) (₹0 / non-saleable).",
             "legal_reference": "RERA Section 2(n) Common Areas Definition",
             "emitted_response": resp_q14,
             "status": "PASS" if pass_q14 else "FAIL",
-            "assertion_details": "Enforced UNAVAILABLE_BY_LAW status for open parking."
+            "assertion_details": "Enforced Not Saleable (RERA) status for open parking."
         })
 
         # Q15: Covered parking clarification

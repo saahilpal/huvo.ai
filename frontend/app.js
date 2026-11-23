@@ -16,6 +16,7 @@ const state = {
   projectData: null,
   selectedUnitId: null,
   auditData: null,
+  selectedAuditCategory: 'ALL',
   isApplyingUpdate: false,
   isUploadingFile: false,
 };
@@ -49,9 +50,16 @@ const elements = {
   statusNoticeIcon: document.getElementById('statusNoticeIcon'),
   closeNoticeBtn: document.getElementById('closeNoticeBtn'),
 
-  // File Upload Dropzone & Summary
+  // File Upload Dropzone, Pipeline & Summary
   fileDropzone: document.getElementById('fileDropzone'),
   fileUploadInput: document.getElementById('fileUploadInput'),
+  uploadPipelineCard: document.getElementById('uploadPipelineCard'),
+  uploadPipelineStageTitle: document.getElementById('uploadPipelineStageTitle'),
+  uploadPipelinePercent: document.getElementById('uploadPipelinePercent'),
+  uploadProgressBar: document.getElementById('uploadProgressBar'),
+  pipelineStep1Dot: document.getElementById('pipelineStep1Dot'),
+  pipelineStep2Dot: document.getElementById('pipelineStep2Dot'),
+  pipelineStep3Dot: document.getElementById('pipelineStep3Dot'),
   uploadSummaryCard: document.getElementById('uploadSummaryCard'),
   uploadSummaryFilename: document.getElementById('uploadSummaryFilename'),
   uploadSummaryType: document.getElementById('uploadSummaryType'),
@@ -108,28 +116,63 @@ const elements = {
   exportAuditJsonBtn: document.getElementById('exportAuditJsonBtn'),
   auditScoreText: document.getElementById('auditScoreText'),
   auditLatencyText: document.getElementById('auditLatencyText'),
+  auditCategoryPills: document.getElementById('auditCategoryPills'),
   auditTableBody: document.getElementById('auditTableBody'),
 };
 
-// Preset text updates
-const PRESETS = {
-  hike1: `[16/02/26, 9:30:15 AM] Sales Head - Apex Developers:
+// Project-specific presets (Zero cross-project leakage)
+const PROJECT_PRESETS = {
+  'PRJ-GGM-79': {
+    hike1BtnText: 'Rate Hike to ₹8,600 & Tower C Sold Out',
+    hike2BtnText: 'Hike to ₹9,100 & Subventions Closed',
+    resetBtnText: 'Reset Baseline',
+    hike1: `[16/02/26, 9:30:15 AM] Sales Head - Apex Developers:
 URGENT UPDATE - Sector 79 Heights Gurugram:
 Pls note Sec 79 BSP hiked to 8600/sqft for all towers with immediate effect.
 Tower C 2BHK 100% sold out.
 No subvention schemes active (all 10:90 / 20:80 schemes withdrawn).
 Strictly do not quote old 8200 BSP or promise open parking slots.`,
-
-  hike2: `[20/02/26, 11:00:00 AM] Sales Head - Apex Developers:
+    hike2: `[20/02/26, 11:00:00 AM] Sales Head - Apex Developers:
 BSP hiked to 9100/sqft across all residential towers.
 Diwali festive subventions closed.
 Do not promise open parking.`,
-
-  reset: `[01/01/26, 10:00:00 AM] Sales Operations:
+    reset: `[01/01/26, 10:00:00 AM] Sales Operations:
 Standard baseline pricing active: BSP 8200/sqft.
 Tower C units open for booking.
 Standard RERA construction milestone payment plan active.`
+  },
+  'PRJ-NOI-150': {
+    hike1BtnText: 'Rate Hike to ₹7,600 & Tower A Sold Out',
+    hike2BtnText: 'Hike to ₹8,100 & Subventions Closed',
+    resetBtnText: 'Reset Baseline',
+    hike1: `[18/02/26, 10:15:00 AM] Sales Head - Green Meadows Developers:
+URGENT UPDATE - Sector 150 Noida:
+Pls note Sector 150 BSP revised to 7600/sqft across all towers.
+Tower A 2BHK is 100% sold out.
+No 10:90 festive subvention plans active.
+Do not promise open parking.`,
+    hike2: `[22/02/26, 11:30:00 AM] Sales Head - Green Meadows Developers:
+BSP hiked to 8100/sqft for all units.
+Construction link payment plan mandatory.
+Open parking is non-saleable as per UP RERA.`,
+    reset: `[01/01/26, 10:00:00 AM] Sales Operations:
+Standard baseline pricing active: BSP 7200/sqft.
+Tower A units open for booking.
+Standard UP RERA construction milestone payment plan active.`
+  }
 };
+
+function updatePresetButtons(projectId) {
+  const preset = PROJECT_PRESETS[projectId] || PROJECT_PRESETS['PRJ-GGM-79'];
+  if (elements.presetHikeBtn) elements.presetHikeBtn.textContent = preset.hike1BtnText;
+  if (elements.presetHike2Btn) elements.presetHike2Btn.textContent = preset.hike2BtnText;
+  if (elements.presetResetBtn) elements.presetResetBtn.textContent = preset.resetBtnText;
+}
+
+function mapValueString(val) {
+  if (val === null || val === undefined) return '';
+  return String(val).replace(/UNAVAILABLE_BY_LAW/g, 'Not Saleable (RERA)');
+}
 
 /**
  * Maps raw snake-case enums to clean human-readable copy (Zero raw enums in UI)
@@ -317,6 +360,13 @@ async function loadProject(projectId) {
     elements.updateInput.value = state.projectData.whatsapp_broadcast_text || '';
     handleInputValidation();
 
+    // Update Preset Buttons to match project
+    updatePresetButtons(projectId);
+
+    // Reset timestamp and extractor pill on project switch
+    elements.updateTimestampText.textContent = 'Last Applied: None';
+    updateExtractorPill('regex_fallback', 0.6);
+
     // Reset Upload Summary card on project switch
     elements.uploadSummaryCard.classList.add('hidden');
     hideNotice();
@@ -345,17 +395,17 @@ function renderStep1View() {
     const tr = document.createElement('tr');
     tr.className = 'hover:bg-gray-50 transition-colors';
 
-    const tdType = createEl('td', 'py-2.5 px-3 font-medium text-gray-700 whitespace-nowrap', mapEnumLabel(d.fact_type) || 'Fact');
-    const tdField = createEl('td', 'py-2.5 px-3 font-medium text-gray-900 whitespace-nowrap', d.field_name || '');
-    const tdBrochure = createEl('td', 'py-2.5 px-3 text-red-600 line-through text-xs font-mono', d.brochure_val || 'N/A');
-    const tdCost = createEl('td', 'py-2.5 px-3 text-gray-600 text-xs font-mono', d.cost_sheet_val || 'N/A');
-    const tdRera = createEl('td', 'py-2.5 px-3 text-gray-700 text-xs font-mono', d.rera_val || d.whatsapp_val || 'N/A');
+    const tdType = createEl('td', 'py-2 px-2.5 font-medium text-gray-700 text-xs break-words', mapEnumLabel(d.fact_type) || 'Fact');
+    const tdField = createEl('td', 'py-2 px-2.5 font-medium text-gray-900 text-xs break-words', d.field_name || '');
+    const tdBrochure = createEl('td', 'py-2 px-2.5 text-red-600 line-through text-xs font-mono break-words', mapValueString(d.brochure_val) || 'N/A');
+    const tdCost = createEl('td', 'py-2 px-2.5 text-gray-600 text-xs font-mono break-words', mapValueString(d.cost_sheet_val) || 'N/A');
+    const tdRera = createEl('td', 'py-2 px-2.5 text-gray-700 text-xs font-mono break-words', mapValueString(d.rera_val || d.whatsapp_val) || 'N/A');
     
-    const tdResolved = createEl('td', 'py-2.5 px-3 font-semibold text-emerald-800 text-xs font-mono');
-    const pill = createEl('span', 'px-2 py-0.5 bg-emerald-50 border border-emerald-200 rounded whitespace-nowrap', d.resolved_val || '');
+    const tdResolved = createEl('td', 'py-2 px-2.5 font-semibold text-emerald-800 text-xs font-mono break-words');
+    const pill = createEl('span', 'px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 rounded inline-block break-words', mapValueString(d.resolved_val) || '');
     tdResolved.appendChild(pill);
     
-    const tdRule = createEl('td', 'py-2.5 px-3 text-[11px] text-gray-500 leading-normal', d.resolution_rule || '');
+    const tdRule = createEl('td', 'py-2 px-2.5 text-[11px] text-gray-500 leading-snug break-words', d.resolution_rule || '');
 
     tr.appendChild(tdType);
     tr.appendChild(tdField);
@@ -614,11 +664,11 @@ async function applyPriceUpdate() {
     } else {
       showNotice('success', 'Update Applied Successfully', `Facts updated in SQLite. Active base rate is now ₹${data.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft.`);
       showToast(`Applied! Base rate is now ₹${data.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft.`, 'success');
-    }
 
-    // Fix Bug 6: Update applied timestamp
-    const now = new Date();
-    elements.updateTimestampText.textContent = `Last Applied: ${now.toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit', second:'2-digit'})}`;
+      // Update applied timestamp only when facts were modified
+      const now = new Date();
+      elements.updateTimestampText.textContent = `Last Applied: ${now.toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit', second:'2-digit'})}`;
+    }
 
     // Update Extractor status badge
     updateExtractorPill(data.extractor_used, data.extraction_ms);
@@ -652,7 +702,30 @@ async function handleFileUpload(file) {
 
   state.isUploadingFile = true;
   hideNotice();
+  if (elements.uploadSummaryCard) elements.uploadSummaryCard.classList.add('hidden');
+
+  // Progressive upload pipeline telemetry
+  if (elements.uploadPipelineCard) {
+    elements.uploadPipelineCard.classList.remove('hidden');
+    elements.uploadPipelineStageTitle.textContent = '1. Ingesting In-Memory Byte Stream...';
+    elements.uploadPipelinePercent.textContent = '30%';
+    elements.uploadProgressBar.style.width = '30%';
+    elements.pipelineStep1Dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0';
+    elements.pipelineStep2Dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 status-pulse';
+    elements.pipelineStep3Dot.className = 'w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0';
+  }
+
   showToast(`Uploading and parsing ${file.name}...`, 'info');
+
+  const stageTimer = setTimeout(() => {
+    if (state.isUploadingFile && elements.uploadPipelineCard) {
+      elements.uploadPipelineStageTitle.textContent = '2. Extracting Tables & Key-Value Pairs...';
+      elements.uploadPipelinePercent.textContent = '65%';
+      elements.uploadProgressBar.style.width = '65%';
+      elements.pipelineStep2Dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0';
+      elements.pipelineStep3Dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 status-pulse';
+    }
+  }, 250);
 
   try {
     const arrayBuffer = await file.arrayBuffer();
@@ -662,13 +735,26 @@ async function handleFileUpload(file) {
       body: arrayBuffer
     });
 
+    clearTimeout(stageTimer);
     const data = await resp.json();
 
     if (!resp.ok) {
+      if (elements.uploadPipelineCard) elements.uploadPipelineCard.classList.add('hidden');
       showNotice('error', `Upload Rejected (${data.error_code || 'ERR_UPLOAD'})`, data.message || 'File upload rejected.');
       showToast(data.message || 'Upload failed.', 'error');
       return;
     }
+
+    // Step 3 telemetry
+    if (elements.uploadPipelineCard) {
+      elements.uploadPipelineStageTitle.textContent = '3. RERA Reconciliation Complete';
+      elements.uploadPipelinePercent.textContent = '100%';
+      elements.uploadProgressBar.style.width = '100%';
+      elements.pipelineStep3Dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0';
+    }
+
+    await new Promise((r) => setTimeout(r, 300));
+    if (elements.uploadPipelineCard) elements.uploadPipelineCard.classList.add('hidden');
 
     // Render Post-Upload Summary Card
     renderUploadSummary(data);
@@ -683,6 +769,8 @@ async function handleFileUpload(file) {
 
     showToast(`Successfully parsed ${file.name}!`, 'success');
   } catch (err) {
+    clearTimeout(stageTimer);
+    if (elements.uploadPipelineCard) elements.uploadPipelineCard.classList.add('hidden');
     showNotice('error', 'Upload Network Error', 'Failed to upload or parse document.');
     showToast('Failed to upload file.', 'error');
   } finally {
@@ -760,6 +848,8 @@ async function resetProjectFixtures() {
       state.projectData = data.project;
       elements.updateInput.value = state.projectData.whatsapp_broadcast_text || '';
       handleInputValidation();
+      elements.updateTimestampText.textContent = 'Last Applied: None';
+      updateExtractorPill('regex_fallback', 0.6);
       elements.uploadSummaryCard.classList.add('hidden');
       renderStep1View();
       renderStep2View();
@@ -923,7 +1013,11 @@ function renderAuditTable() {
   tbody.innerHTML = '';
 
   const testList = b.tests || b.results || [];
-  testList.forEach((r) => {
+  const filteredList = state.selectedAuditCategory === 'ALL'
+    ? testList
+    : testList.filter((r) => r.category === state.selectedAuditCategory);
+
+  filteredList.forEach((r) => {
     const tr = document.createElement('tr');
     tr.className = 'hover:bg-gray-50 transition-colors';
 
@@ -1045,17 +1139,38 @@ function initEventListeners() {
 
   // Preset buttons
   elements.presetHikeBtn.addEventListener('click', () => {
-    elements.updateInput.value = PRESETS.hike1;
+    const preset = PROJECT_PRESETS[state.currentProjectId] || PROJECT_PRESETS['PRJ-GGM-79'];
+    elements.updateInput.value = preset.hike1;
     handleInputValidation();
   });
   elements.presetHike2Btn.addEventListener('click', () => {
-    elements.updateInput.value = PRESETS.hike2;
+    const preset = PROJECT_PRESETS[state.currentProjectId] || PROJECT_PRESETS['PRJ-GGM-79'];
+    elements.updateInput.value = preset.hike2;
     handleInputValidation();
   });
   elements.presetResetBtn.addEventListener('click', () => {
-    elements.updateInput.value = PRESETS.reset;
+    const preset = PROJECT_PRESETS[state.currentProjectId] || PROJECT_PRESETS['PRJ-GGM-79'];
+    elements.updateInput.value = preset.reset;
     handleInputValidation();
   });
+
+  // Step 3 Category Filter Buttons
+  if (elements.auditCategoryPills) {
+    elements.auditCategoryPills.querySelectorAll('.audit-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = btn.getAttribute('data-category');
+        state.selectedAuditCategory = cat;
+        elements.auditCategoryPills.querySelectorAll('.audit-filter-btn').forEach((b) => {
+          if (b.getAttribute('data-category') === cat) {
+            b.className = 'audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-900 text-white';
+          } else {
+            b.className = 'audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200';
+          }
+        });
+        renderAuditTable();
+      });
+    });
+  }
 
   // Project selector
   document.querySelectorAll('.project-tab-btn').forEach((btn) => {

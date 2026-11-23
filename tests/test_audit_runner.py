@@ -33,6 +33,6 @@ def test_audit_runner_20_questions(tmp_path):
     assert "1,96,86,800" in tests_by_id["Q05"]["emitted_response"]
     assert "8600" in tests_by_id["Q09"]["emitted_response"]
     assert "100% sold out" in tests_by_id["Q10"]["emitted_response"].lower()
-    assert "UNAVAILABLE_BY_LAW" in tests_by_id["Q14"]["emitted_response"]
+    assert "Not Saleable (RERA)" in tests_by_id["Q14"]["emitted_response"] or "not saleable" in tests_by_id["Q14"]["emitted_response"].lower()
     assert "2028-12-31" in tests_by_id["Q17"]["emitted_response"]
     assert "GGM/79/2024/01" in tests_by_id["Q19"]["emitted_response"]

@@ -100,12 +100,18 @@ def run_chrome_e2e_tests():
             noida_header = page.locator("#headerProjectName").inner_text()
             record_test("Switch to Noida Project", "Sector 150" in noida_header, noida_header)
 
+            # Check Noida specific preset text
+            preset1_text = page.locator("#presetHikeBtn").inner_text()
+            record_test("Noida Preset Button Isolation", "7,600" in preset1_text and "Tower A" in preset1_text, preset1_text)
+
             # Switch back to Gurugram
             ggm_btn = page.locator("button[data-project-id='PRJ-GGM-79']")
             ggm_btn.click()
             page.wait_for_timeout(800)
             ggm_header = page.locator("#headerProjectName").inner_text()
             record_test("Switch to Gurugram Project", "Sector 79" in ggm_header, ggm_header)
+            ggm_preset1 = page.locator("#presetHikeBtn").inner_text()
+            record_test("Gurugram Preset Button Isolation", "8,600" in ggm_preset1 and "Tower C" in ggm_preset1, ggm_preset1)
 
             # -------------------------------------------------------------
             # 4. Safe File Upload & Post-Upload Summary
@@ -219,18 +225,22 @@ def run_chrome_e2e_tests():
             efficiency_pct = page.locator("#metricEfficiencyPct").inner_text()
             bsp_rate = page.locator("#metricBspRate").inner_text()
 
-            record_test("Carpet Area Metric", "1180" in carpet_area, carpet_area)
-            record_test("Loading % Calculation", "56.8% Loading" in loading_pct, loading_pct)
-            record_test("Carpet Efficiency % Calculation", "63.8% Efficiency" in efficiency_pct, efficiency_pct)
-            record_test("Active Base Rate (BSP)", "8,600" in bsp_rate, bsp_rate)
+            record_test("Carpet Area Metric", "1180" in carpet_area.replace(",", ""), carpet_area)
+            record_test("Loading % Calculation", "56.8" in loading_pct, loading_pct)
+            record_test("Carpet Efficiency % Calculation", "63.8" in efficiency_pct, efficiency_pct)
+            record_test("Active Base Rate (BSP)", "8600" in bsp_rate.replace(",", ""), bsp_rate)
 
             # Itemized table checks
             cost_table = page.locator("#itemizedCostTableBody").inner_text()
             record_test("Open Parking ₹0 Not Saleable in Table", "₹0" in cost_table and "Not Saleable" in cost_table, "Open parking row checked")
 
-            # Voice Agent Output
+            # Balcony Area check
+            balcony_area = page.locator("#metricBalconyArea").inner_text()
+            record_test("Balcony Area Metric (155.0 sq ft)", "155" in balcony_area, balcony_area)
+
+            # Voice Agent Output (Strict Singular Lakh)
             phonetic_str = page.locator("#phoneticSpeechString").inner_text()
-            record_test("Phonetic Voice Output (Zero Leading Zeros)", "crore" in phonetic_str and "lakh" in phonetic_str, phonetic_str)
+            record_test("Phonetic Voice Output (Zero Leading Zeros & Singular Lakh)", "crore" in phonetic_str and "lakh" in phonetic_str and "lakhs" not in phonetic_str, phonetic_str)
 
             # Test Copy Output button
             copy_btn = page.locator("#copyVoiceTextBtn")
@@ -312,12 +322,49 @@ def run_chrome_e2e_tests():
             record_test("20 / 20 Tests Passed", "20 / 20" in score_text, f"{score_text} ({latency_text})")
 
             # Verify audit table rows
+            page.wait_for_selector("#auditTableBody tr", timeout=8000)
             table_rows = page.locator("#auditTableBody tr")
             count = table_rows.count()
             record_test("20 Assertion Table Rows Rendered", count == 20, f"Found {count} rows")
 
+            # Category filter pills test
+            print("  Testing Category Filter Pills...")
+            carpet_pill = page.locator("button[data-category='Carpet Area & Loading']")
+            carpet_pill.click()
+            page.wait_for_timeout(300)
+            carpet_rows = page.locator("#auditTableBody tr").count()
+            record_test("Category Filter Pill: Carpet Area (4 rows)", carpet_rows == 4, f"Found {carpet_rows} rows")
+
+            all_pill = page.locator("button[data-category='ALL']")
+            all_pill.click()
+            page.wait_for_timeout(300)
+            all_rows = page.locator("#auditTableBody tr").count()
+            record_test("Category Filter Pill: All (20 rows restored)", all_rows == 20, f"Found {all_rows} rows")
+
+            # -------------------------------------------------------------
+            # 12. 1280px Laptop Viewport Layout & Non-Clipping Verification
+            # -------------------------------------------------------------
+            print("\n[Phase 12] Testing 1280px Screen Viewport & Horizontal Overflow...")
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_timeout(400)
+
+            # Check header right badge does not clip outside 1280px
+            status_box = page.locator("header div.shrink-0:last-child").bounding_box()
+            record_test("1280px Header Right Badge Non-Clipping", status_box["x"] + status_box["width"] <= 1280.0, f"Right edge at {status_box['x'] + status_box['width']:.1f}px <= 1280px")
+
+            # Switch back to Step 1 and verify no horizontal scroll
+            page.locator("#viewBtn-step1").click()
+            page.wait_for_timeout(400)
+            has_no_h_overflow = page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            record_test("1280px Step 1 Zero Horizontal Scroll", has_no_h_overflow, "No horizontal scrollbar at 1280px")
+
+            page.screenshot(path=str(SCREENSHOTS_DIR / "05_step1_1280px_layout.png"))
+            print("  Captured screenshot: 05_step1_1280px_layout.png")
+
             # Test Export Audit JSON
             print("  Testing Export Audit JSON button...")
+            page.locator("#viewBtn-step3").click()
+            page.wait_for_timeout(300)
             with page.expect_download(timeout=5000) as download_info:
                 page.locator("#exportAuditJsonBtn").click()
             download = download_info.value
