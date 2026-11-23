@@ -160,8 +160,9 @@ flowchart TD
         "rera_carpet_sqft": 1180.0,
         "balcony_sqft": 155.0,
         "super_area_sqft": 1850.0,
-        "loading_percentage": 36.22,
-        "mandatory_disclosure_script": "Sanctioned RERA carpet area is 1,180 sq ft plus 155 sq ft balcony. Total super area is 1,850 sq ft."
+        "loading_percentage": 56.78,
+        "carpet_efficiency_percentage": 63.78,
+        "mandatory_disclosure_script": "Sanctioned RERA carpet area is 1,180 sq ft plus 155 sq ft balcony. Total super area is 1,850 sq ft (56.8% loading)."
       },
       "pricing_breakdown": {
         "effective_date": "2026-02-14",
@@ -193,7 +194,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- |
 | **PDF Text Ingestion** | Deterministic | < 100 ms | Python (`pypdf` stream) | Abort with missing text error. |
 | **Excel Matrix Parse** | Deterministic | < 20 ms | Python (`openpyxl` / CSV) | Abort with malformed table error. |
-| **WhatsApp Delta Parse** | LLM Call (Offline) | 800 – 1,500 ms | Free Gemini 1.5 Flash (Schema JSON) | Regex fallback extracting numbers + "hike"/"sold". |
+| **WhatsApp Delta Parse** | LLM Call (Offline) | 800 – 1,500 ms | Free Gemini 2.5 Flash (Schema JSON) or Groq Llama 3.3 | Regex fallback extracting numbers + "hike"/"sold". |
 | **Conflict Hierarchy** | Deterministic | < 1 ms | Pure Python (`if/else` priority logic) | Fail closed: Flag unresolvable conflict to human. |
 | **Math Calculations** | Deterministic | < 1 ms | Python Decimal Arithmetic | Raise fatal exception; zero math in LLM. |
 | **Loading % & Taxes** | Deterministic | < 1 ms | Python Decimal Arithmetic | Standard state rates (GST 5%, Stamp 7%). |
@@ -270,7 +271,7 @@ Every generated prompt and compiled project is evaluated against 4 mandatory gat
   - *Purpose:* Test the compiled facts against buyer queries in real time.
   - *Elements:*
     - Unit selector dropdown (e.g., `Tower B - 3BHK Luxury`).
-    - Instant Card: Legal Carpet Area (1,180 sq ft), Super Area (1,850 sq ft), Loading (36.2%), All-Inclusive Total (₹1.97 Cr).
+    - Instant Card: Legal Carpet Area (1,180 sq ft), Super Area (1,850 sq ft), Loading (56.8%), All-Inclusive Total (₹1.97 Cr).
     - Query Box: Test questions (e.g., *"Can I buy open parking?"*).
     - Output Pill: Instant Response (<5ms) showing exact legal script and active negative constraint.
   - *Next Action:* Operator clicks `[Copy Verified System Prompt]`.
@@ -286,7 +287,7 @@ flowchart TD
     end
 
     subgraph Stage1 ["2. Stage 1: Generative Draft Turn"]
-        B --> C["Fast Conversational LLM (Gemini 1.5 Flash / Groq)"]
+        B --> C["Fast Conversational LLM (Gemini 2.5 Flash / Groq)"]
         C --> D["Raw Candidate LLM Response (Unchecked)"]
     end
 
@@ -311,7 +312,7 @@ flowchart TD
 #### Must-Have Features (Scope):
 1. **In-Memory Fact Registry:** A typed Pydantic object representing verified project facts (loaded from local JSON).
 2. **Dual-Stage Gateway Endpoint (`POST /v1/voice/turn`):** Receives buyer query transcript, coordinates candidate response generation, and executes inline inspection.
-3. **Stage 1 Conversational Generation:** Calls a high-speed free LLM (Groq Llama-3-8B or Gemini 1.5 Flash) with basic project context to generate natural conversational speech.
+3. **Stage 1 Conversational Generation:** Calls a high-speed free LLM (Groq Llama 3.3 or Gemini 2.5 Flash) with basic project context to generate natural conversational speech.
 4. **Stage 2 Deterministic Interceptor & Rewriter:**
    - *Carpet Area Auditor:* Scans response for sq ft claims; if super built-up area is quoted without stating RERA carpet area, automatically rewrites the sentence to include the mandatory RERA disclosure.
    - *Price Shock Auditor:* Scans response for currency numbers; if BSP is quoted alone, injects the all-inclusive total calculation.
@@ -372,7 +373,7 @@ flowchart TD
 
 | Operation | Implementation Type | Latency Budget | Technology | Failure Fallback Mode |
 | :--- | :--- | :--- | :--- | :--- |
-| **Stage 1: Speech Draft** | LLM Call | 250 – 450 ms | Groq (Llama-3-8B) or Gemini 1.5 Flash | Return canned fallback: *"I am connecting you with our sales desk."* |
+| **Stage 1: Speech Draft** | LLM Call | 250 – 450 ms | Groq (Llama 3.3) or Gemini 2.5 Flash | Return canned fallback: *"I am connecting you with our sales desk."* |
 | **Number & Unit Extraction** | Deterministic | < 1 ms | Compiled Regex (`re.finditer`) | Skip if no numerical tokens detected. |
 | **Carpet Area Compliance** | Deterministic | < 0.5 ms | Substring & Keyword Check | Mandatory injection of legal RERA carpet template. |
 | **Price Sanity Audit** | Deterministic | < 0.5 ms | Numeric Range & Label Match | Overwrite with pre-calculated all-inclusive figure. |

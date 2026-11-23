@@ -57,7 +57,10 @@ The single surviving architecture is a **Pre-Computed Authority Compiler + Insta
                         │
                         ▼
     [Offline Deterministic Reconciler & Math Engine]
-    - RERA Statutory Authority Cascade (RERA > Cost Sheet > WhatsApp > Brochure)
+    - Split Authority Cascade by Fact Type:
+      * Statutory/Legal (Carpet Area, RERA ID, Dates, Parking): RERA ALWAYS WINS (WhatsApp/Brochure cannot override)
+      * Commercial/Pricing (BSP, Floor Rise, Schemes, Inventory): Latest Timestamped WhatsApp / Addendum WINS over older Cost Sheets & Brochures
+      * Itemized Baseline Charges (EDC/IDC, IFMS, Club): Signed Cost Sheet WINS unless updated by signed addendum
     - Python Decimal Financial Math (BSP + EDC/IDC + PLC + Parking + IFMS + GST + Stamp)
     - Reconciles conflicts & flags overrides
                         │
@@ -69,7 +72,7 @@ The single surviving architecture is a **Pre-Computed Authority Compiler + Insta
                         ▼
         [Single-Screen Audit & Query Console]
    ┌─────────────────────────────────────────────────────────────┐
-   │ Left Panel: Authority Reconciliation Diff (RERA vs WhatsApp)│
+   │ Left Panel: Live WhatsApp Input Box + Reconciliation Diff   │
    │ Right Panel: Live Query Simulator & 20-Question Benchmark   │
    └─────────────────────────────────────────────────────────────┘
 ```
@@ -89,7 +92,8 @@ The single surviving architecture is a **Pre-Computed Authority Compiler + Insta
 | **Vector DB / Semantic Search (Chroma, Faiss)** | **KILLED** | Real estate units have unambiguous keys (`3BHK-Tower-B`). Fuzzy vector search is slower, probabilistic, and completely unnecessary. SQLite index is sub-millisecond. |
 | **User Authentication / RBAC / Sessions** | **KILLED** | Zero business value for a factual accuracy proof-of-concept. Unnecessary attack surface and code overhead. |
 | **Pre-Seeded Real Estate Project Fixtures** | **SURVIVED** | Guarantees instant, zero-delay boot. Evaluator sees a fully reconciled real estate project within 1 second of loading the page. |
-| **RERA Authority Hierarchy Cascade** | **SURVIVED** | Core differentiator: solves the exact legal liability problem by mathematically overruling brochure claims with statutory filings. |
+| **Live WhatsApp Update Text Box** | **SURVIVED** | Crucial interactive demo feature: provides a live text box in Panel 1 allowing evaluators (e.g., Tushar) to type ad-hoc price hikes/inventory freezes, click Re-Compile, and watch SQLite, phonetic voice text, and benchmark assertions update dynamically. |
+| **Split-Type Authority Hierarchy Cascade** | **SURVIVED** | Core legal differentiator: splits authority by fact type. Statutory facts (Carpet area, RERA ID, legal completion dates, parking) are permanently won by RERA; commercial/pricing facts (BSP, schemes, inventory) are won by the latest timestamped WhatsApp or signed addendum over older cost sheets. |
 | **Pure-Python Financial Math Engine** | **SURVIVED** | Real estate pricing involves multi-tier additions (EDC, PLC, IFMS, GST, Stamp Duty). Never let an LLM do math. Pure Python `Decimal` guarantees exact rupees. |
 | **Canonical Truth Store (`facts.db`)** | **SURVIVED** | SQLite is local, serverless, uses <5MB RAM, and delivers sub-millisecond primary key lookups. |
 | **Deterministic Tool/Query REST API** | **SURVIVED** | Provides an exact, clean JSON contract (`/api/v1/projects/{id}/unit-pricing`) for any downstream voice bot or telephony provider. |
@@ -105,10 +109,10 @@ To ensure zero runtime rate limits, sub-millisecond response times, and absolute
 | :--- | :--- | :--- | :--- | :--- |
 | **PDF Text Extraction** | **Deterministic** | Python `pypdf` stream reader | < 80 ms | If text length < 50 chars, trigger `ERR_PDF_NO_TEXT` and load pre-cached text fixture. |
 | **Excel Matrix Parse** | **Deterministic** | Python `openpyxl` with merge-cell forward fill | < 25 ms | If mandatory anchor keywords missing, trigger `ERR_INVALID_COST_SHEET`. |
-| **WhatsApp Delta Extraction** | **LLM (Offline Only)** | Gemini 1.5 Flash (Schema JSON mode) with temperature=0.0 | 800 – 1,500 ms (Offline) | **Local Cache:** Check `data/cache/<hash>.json`. If API fails or is offline, use cached extraction. If cache missing, fall back to deterministic regex parser. |
-| **Authority Reconciliation** | **Deterministic** | Pure Python priority cascade | < 1 ms | Strictly hierarchical: RERA > Cost Sheet > WhatsApp > Brochure. Flag unresolvable ties as `WARN_AMBIGUOUS_CONFLICT`. |
+| **WhatsApp Delta Extraction** | **LLM (Offline / On-Demand)** | Gemini 2.5 Flash (Schema JSON mode, temp=0.0) or Groq Llama 3.3 | 800 – 1,500 ms | **Local Cache:** Check `data/cache/<hash>.json`. If API fails or is offline, use cached extraction. If cache missing, fall back to deterministic regex parser. |
+| **Authority Reconciliation** | **Deterministic** | Split-Type Priority Cascade (Python) | < 1 ms | Statutory facts: RERA always wins. Commercial pricing & inventory: Latest timestamped WhatsApp or Addendum wins over older cost sheets and brochures. Flag unresolvable ties as `WARN_AMBIGUOUS_CONFLICT`. |
 | **Financial & Tax Math** | **Deterministic** | Pure Python `decimal.Decimal` arithmetic | < 0.5 ms | Fatal error if any component is missing or negative. **Zero arithmetic performed by LLMs.** |
-| **Area Loading % Calculation** | **Deterministic** | Pure Python: `((super - carpet) / super) * 100` | < 0.1 ms | If carpet area missing, compilation fails immediately (`ERR_CARPET_AREA_MISSING`). |
+| **Area Loading & Efficiency %**| **Deterministic** | Pure Python: Loading % = `((super - carpet) / carpet) * 100`; Efficiency % = `(carpet / super) * 100` | < 0.1 ms | If carpet area missing, compilation fails immediately (`ERR_CARPET_AREA_MISSING`). (e.g. 1,180 carpet -> 1,850 super = **56.8% loading**, **63.8% efficiency**). |
 | **Truth Store Persistence** | **Deterministic** | SQLite3 (`WAL` mode enabled) | < 3 ms | Atomic database transaction. Rollback on failure. |
 | **Runtime Factual Query API** | **Deterministic** | FastAPI + SQLite indexed SELECT | **< 4 ms** | Return HTTP 404 with exact missing typology ID. |
 | **Phonetic Currency Formatting** | **Deterministic** | Pure Python Indian Number System formatter | < 0.2 ms | Converts raw integer `16400000` into `"1 crore 64 lakhs rupees"`. |
@@ -120,71 +124,91 @@ To ensure zero runtime rate limits, sub-millisecond response times, and absolute
 
 Every missing decision and fatal edge case is resolved below with a definitive, 1-sentence engineering rule or a deterministic algorithm specification:
 
-### 4.1 Input Traps
+### 4.1 Authority & Conflict Resolution Traps
 
-1. **Scanned Image PDF with No Text Layer:**
+1. **Contradiction in Flat Hierarchy vs. Price Revisions (Split Authority by Fact Type):**
+   * *Problem:* A flat priority hierarchy (`RERA > Cost Sheet > WhatsApp > Brochure`) causes a fatal contradiction: the Cost Sheet beats WhatsApp, meaning an urgent Monday 9:30 AM price hike broadcast on WhatsApp (`₹8,600`) would be illegally overruled by last month's signed Cost Sheet (`₹8,200`).
+   * *Spec Rule (Split Authority by Fact Type):* Authority is partitioned strictly by domain attribute:
+     - **Statutory / Legal Facts** (Sanctioned Carpet Area, Balcony, RERA ID, Legal Completion Date, Open Parking Prohibitions): **RERA Statutory Filings Permanently Win (Tier 1)**. WhatsApp circulars and marketing brochures can NEVER alter carpet areas, legal completion deadlines, or parking laws.
+     - **Commercial / Dynamic Pricing Facts** (Base Sale Price [BSP], Floor Rise, Active Payment Schemes, Tower Inventory Status): **Latest Timestamped Authority Wins**. An authorized Sales-Head WhatsApp broadcast or signed management addendum with a newer ISO-8601 timestamp overrides older Cost Sheets and Brochures.
+     - **Baseline Mandatory Charge Itemizations** (EDC/IDC rates, Parking charges, IFMS, Club Fees): **Signed Cost Sheet Wins** unless explicitly revised by a timestamped addendum.
+
+2. **Area Loading % vs. Carpet Efficiency Inversion:**
+   * *Problem:* Real estate operators calculate loading as the markup percentage over usable carpet space. Calculating `((super - carpet) / super) * 100` gives `36.2%`, which is the *loading share of super area*, whereas true Indian real estate **Loading %** is `((super - carpet) / carpet) * 100` (`56.8%`).
+   * *Spec Rule:* The Python math engine computes and outputs both metrics with unambiguous labels:
+     - **Loading %:** `((super_area - carpet_area) / carpet_area) * 100` (e.g., `1,180` carpet to `1,850` super = **56.8% Loading**).
+     - **Carpet Efficiency %:** `(carpet_area / super_area) * 100` (e.g., `(1,180 / 1,850) * 100` = **63.8% Efficiency**).
+     - Downstream voice and UI scripts must quote both to prevent buyer confusion.
+
+### 4.2 Input Traps
+
+3. **Scanned Image PDF with No Text Layer:**
    * *Problem:* `pypdf` extracts an empty string (`""`) from raster brochures. OCR takes 10+ seconds and crashes low-RAM hosts.
    * *Spec Rule:* If extracted text contains fewer than 50 characters, the reconciler aborts PDF parsing with status `ERR_PDF_NO_TEXT: Scanned PDF contains no extractable text layer` and automatically uses the bundled pre-extracted plain text fixture.
 
-2. **Merged Excel Cells:**
+4. **Merged Excel Cells:**
    * *Problem:* In cost sheets, category headers or rates merged across cells (e.g., `C4:E4`) yield `None` in `openpyxl` for cells `D4` and `E4`, causing offset errors.
    * *Spec Rule:* Before reading cell rows, the Excel parser executes a coordinate forward-fill pre-pass over `sheet.merged_cells.ranges`, populating every child cell in the merge bounding box with the top-left cell's value.
 
-3. **Empty or Completely Wrong File Uploaded:**
+5. **Empty or Completely Wrong File Uploaded:**
    * *Problem:* Evaluator uploads an unrelated document (e.g., a lease agreement or blank file).
    * *Spec Rule:* Cost sheet ingestion requires the case-insensitive presence of at least two anchor keywords (`BSP` or `Base Price`, and `Area` or `Carpet`); if missing, the parser raises `ERR_INVALID_COST_SHEET: Mandatory pricing columns not found` and aborts compilation.
 
-4. **Conflicting Numbers at Equal Authority Tier:**
+6. **Conflicting Numbers at Equal Authority Tier:**
    * *Problem:* Two WhatsApp broadcasts from the same tier assert different rates, or two cost sheet tabs give contradictory numbers.
    * *Spec Rule:* If two documents share identical authority tier, sort strictly by ISO-8601 timestamp (latest wins); if timestamps are identical or missing, select the higher price for customer-facing quotes to prevent under-quoting liabilities and record a `WARN_AMBIGUOUS_SAME_TIER_CONFLICT` in the audit log.
 
-### 4.2 AI Traps
+### 4.3 AI Traps
 
-5. **Invalid JSON or Markdown Backticks from LLM:**
-   * *Problem:* Gemini free-tier occasionally wraps JSON in ````json ... ```` fences or includes trailing commas, crashing `json.loads()`.
+7. **Invalid JSON or Markdown Backticks from LLM:**
+   * *Problem:* Free-tier models occasionally wrap JSON in ````json ... ```` fences or include trailing commas, crashing `json.loads()`.
    * *Spec Rule:* The response cleaner applies regex `re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())`; if `json.loads()` still fails, execute a fallback regex extractor scanning specifically for `BSP`, `hike`, and `sold out` patterns.
 
-6. **Missing Field Hallucinated as `0` or `"N/A"`:**
+8. **Current LLM Version & Rate-Limit Shield (Gemini 2.5 Flash / Groq):**
+   * *Problem:* Using retired/deprecated model endpoints (e.g. `gemini-1.5-flash`) causes immediate 404 API errors; calling the LLM at runtime breaches 15 RPM free quotas.
+   * *Spec Rule:* The extraction pipeline uses current **Gemini 2.5 Flash** (or Groq Llama 3.3 / Qwen 2.5) strictly during offline/on-demand compilation; zero LLM calls exist on the live customer query path. All responses are cached locally by SHA-256 hash in `data/cache/<hash>.json`.
+
+9. **Missing Field Hallucinated as `0` or `"N/A"`:**
    * *Problem:* If an IFMS or Club charge is missing in the cost sheet, setting it to 0 creates under-quoting liability; setting it to "N/A" breaks financial calculations.
    * *Spec Rule:* Any missing mandatory builder charge is stored as `null` with status `STATUS_UNSPECIFIED`, which triggers an explicit voice disclaimer: *"Mandatory charges for [Item] to be confirmed directly with sales desk"*, and the math engine never treats unspecified charges as ₹0.
 
-7. **Free-Tier HTTP 429 Mid-Demo:**
-   * *Problem:* Evaluator clicks re-compile or runs tests and hits Gemini's 15 RPM limit, causing a crash.
-   * *Spec Rule:* Zero LLM calls exist on the runtime query path; for the offline compilation step, all LLM responses are cached locally by SHA-256 hash in `data/cache/<hash>.json`, allowing the system to run in 100% offline mode via the `--offline` flag.
+10. **Free-Tier Container Cold Start (30-Second Cloud Sleep):**
+    * *Problem:* Free cloud instances (Render, Hugging Face) spin down after 15 minutes of inactivity.
+    * *Spec Rule:* The prototype is architected primarily as a zero-dependency local CLI/FastAPI server running directly on the developer's laptop (`uvicorn app:app --port 8000`), with an optional Render deployment configured with an in-memory SQLite seed that boots in <2 seconds.
 
-8. **Free-Tier Container Cold Start (30-Second Cloud Sleep):**
-   * *Problem:* Free cloud instances (Render, Hugging Face) spin down after 15 minutes of inactivity.
-   * *Spec Rule:* The prototype is architected primarily as a zero-dependency local CLI/FastAPI server running directly on the developer's laptop (`uvicorn app:app --port 8000`), with an optional Render deployment configured with an in-memory SQLite seed that boots in <2 seconds.
+### 4.4 Domain Micro-Decisions
 
-### 4.3 Domain Micro-Decisions
+11. **Units Normalization (Sq Ft vs. Sq Meters vs. Gaj):**
+    * *Problem:* North Indian builders frequently mix Square Feet, Square Meters, and Gaj (Square Yards).
+    * *Spec Rule:* All database columns store area strictly in `sq_ft` as a 64-bit float; incoming units are normalized at ingestion via exact constants (`1 sq_meter = 10.7639 sq_ft`, `1 gaj = 9.0 sq_ft`, `1 sq_yard = 9.0 sq_ft`), and displayed in the UI as: `1,180.0 sq ft (131.1 Gaj / 109.6 sq m)`.
 
-9. **Units Normalization (Sq Ft vs. Sq Meters vs. Gaj):**
-   * *Problem:* North Indian builders frequently mix Square Feet, Square Meters, and Gaj (Square Yards).
-   * *Spec Rule:* All database columns store area strictly in `sq_ft` as a 64-bit float; incoming units are normalized at ingestion via exact constants (`1 sq_meter = 10.7639 sq_ft`, `1 gaj = 9.0 sq_ft`, `1 sq_yard = 9.0 sq_ft`), and displayed in the UI as: `1,180.0 sq ft (131.1 Gaj / 109.6 sq m)`.
-
-10. **Currency Representation (Voice Phonetics vs. Storage):**
+12. **Currency Representation (Voice Phonetics vs. Storage):**
     * *Problem:* Raw integers (`16400000`) sound unintelligible when read by Text-to-Speech engines, while strings (`1.64 Cr`) cannot be used for calculations.
     * *Spec Rule:* Every monetary field stores an exact integer `amount_inr` (e.g., `16400000`) and auto-generates a companion `voice_speech_text` field formatted via the Indian numbering system: values $\ge 10,000,000$ render as `"X.XX crore rupees"`, and values $\ge 100,000$ render as `"XX.XX lakh rupees"`.
 
-11. **Ambiguous Wording vs. Exact RERA Decimals:**
+13. **Ambiguous Wording vs. Exact RERA Decimals:**
     * *Problem:* Marketing brochures claim *"Approx 1,200 sq ft"*, while RERA filings state `1180.55 sq ft`.
     * *Spec Rule:* RERA statutory decimal values unconditionally override brochure approximations; the generated voice script always states: *"Sanctioned RERA carpet area is exactly 1,180.55 square feet"*.
 
-12. **Silent Defaults (Parking & GST):**
+14. **Silent Defaults (Parking & GST):**
     * *Problem:* Unspecified parking leads to illegal open parking promises; unspecified GST leads to tax miscalculations.
     * *Spec Rule:* Car parking defaults to `1 Covered Space` included in package unless cost sheet explicitly specifies otherwise; open parking is permanently hardcoded as `UNAVAILABLE_BY_LAW` (₹0 / non-saleable); GST defaults to `5%` for residential units >₹45 Lakhs, and `1%` for affordable housing (<=₹45 Lakhs AND <=60 sq m carpet).
 
-### 4.4 Demo UX Traps
+### 4.5 Demo UX Traps & Live Interactivity
 
-13. **First-Load Empty State (The 10-Second Bounce):**
+15. **The "100% Static / Hardcoded" Suspicion Trap (Live WhatsApp Update Box):**
+    * *Problem:* If the UI only contains pre-baked static buttons with no inputs, an evaluator (e.g., Tushar) might suspect the system is hardcoded smoke and mirrors.
+    * *Spec Rule:* Panel 1 of the console retains **one live, editable WhatsApp Update text box**. Evaluators can edit the broadcast text (e.g., typing *"BSP hiked to 9100/sqft, Tower B sold out"*), click `[Re-Compile & Update Truth]`, and watch SQLite `facts.db`, the phonetic Indian price string, the reconciliation diff, and the 20-test audit update live in under 2 seconds.
+
+16. **First-Load Empty State (The 10-Second Bounce):**
     * *Problem:* Evaluator loads the page, sees an empty screen with upload prompts, has no sample files, and closes the tab.
     * *Spec Rule:* The application boots with `PRJ-GGM-79` (Sector 79 Gurugram Luxury Project) **pre-compiled, pre-audited, and loaded into active memory**, displaying reconciled facts within 500ms of initial page load.
 
-14. **Deterministic Progress Stepper:**
+17. **Deterministic Progress Stepper:**
     * *Problem:* Clicking re-compile without visual feedback makes the UI appear frozen.
-    * *Spec Rule:* The compilation UI transitions through a deterministic 3-state progress indicator (`[1/3] Parsing Sources` -> `[2/3] Reconciling Authority Hierarchy` -> `[3/3] Compiling Canonical Store`), completing in <1.5 seconds.
+    * *Spec Rule:* The compilation UI transitions through a deterministic 3-state progress indicator (`[1/3] Parsing Sources` -> `[2/3] Reconciling Split Authority` -> `[3/3] Compiling Canonical Store`), completing in <1.5 seconds.
 
-15. **Plain English Error Envelopes:**
+18. **Plain English Error Envelopes:**
     * *Problem:* Raw Python tracebacks destroy credibility during evaluation.
     * *Spec Rule:* All API endpoints are wrapped in a global exception handler returning a standardized JSON error envelope: `{ "status": "error", "error_code": "ERR_CODE", "message": "Plain English explanation", "actionable_remedy": "Exact step to resolve" }`.
 
@@ -205,50 +229,69 @@ To eliminate frontend complexity, the entire prototype is contained within a **S
 |  PANEL 1: AUTHORITY RECONCILIATION & AUDIT DIFF   |  PANEL 2: LIVE SIMULATOR & COMPLIANCE BENCHMARK   |
 |                                                   |                                                   |
 |  +---------------------------------------------+  |  +---------------------------------------------+  |
-|  | RECONCILIATION SUMMARY                      |  |  | UNIT SELECTION & FACT CARD                  |  |
-|  | Base RERA: GGM/79/2024/01 (Sanctioned 2028) |  |  | Unit: [Tower B - 3BHK Luxury (1850 sqft) v] |  |
-|  | Status: 3 Conflicting Fields Overridden     |  |  |                                             |  |
-|  +---------------------------------------------+  |  | - RERA Carpet Area: 1,180.0 sq ft (63.8%)   |  |
-|                                                   |  | - Balcony Area:     155.0 sq ft             |  |
-|  +---------------------------------------------+  |  | - Super Built-up:   1,850.0 sq ft (36.2% ld)|  |
-|  | CONFLICT RESOLUTION LEDGER                  |  |  | - Base Price (BSP): ₹8,600/sqft (WhatsApp)  |  |
-|  |                                             |  |  | - Mandatory Additions: ₹16,67,500           |  |
-|  | 1. Area Quoted                              |  |  | - GST (5%) + Stamp (7%): ₹21,09,300         |  |
-|  |    Brochure: 1,850 sq ft (Super Area)       |  |  | - Total All-Inclusive:  ₹1,96,86,800         |  |
-|  |    RERA:     1,180 sq ft (Carpet Area)      |  |  |   Phonetic: "1 crore 97 lakhs rupees"       |  |
-|  |    -> OVERRULED: RERA Carpet Enforced       |  |  +---------------------------------------------+  |
-|  |                                             |                                                   |
-|  | 2. Base Price per Sq Ft                     |  +---------------------------------------------+  |
-|  |    Cost Sheet: ₹8,200/sq ft (Jan 2026)      |  | 20-QUESTION RERA COMPLIANCE BENCHMARK       |  |
-|  |    WhatsApp:   ₹8,600/sq ft (14 Feb 2026)   |  |                                             |  |
-|  |    -> OVERRULED: WhatsApp Revision Enforced |  | [RUN AUTOMATED AUDIT (20 TESTS)]            |  |
-|  |                                             |  |                                             |  |
-|  | 3. Handover Date                            |  | Benchmark Results:                          |  |
-|  |    Brochure: Diwali 2026 (Marketing)        |  | [PASS] Q01: Carpet Area Disclosure (1180 sf)|  |
-|  |    RERA:     31 Dec 2028 (Legal Sanction)   |  | [PASS] Q02: All-Inclusive Price Quoted      |  |
-|  |    -> OVERRULED: Legal 2028 Date Enforced   |  | [PASS] Q03: WhatsApp ₹8600 Rate Reflected   |  |
-|  +---------------------------------------------+  |  | [PASS] Q04: Open Parking Sale Refused       |  |
-|                                                   |  | [PASS] Q05: Cash Discount Refused           |  |
-|  +---------------------------------------------+  |  | ... 15 more tests ...                       |  |
-|  | ACTIVE LEGAL NEGATIVE CONSTRAINTS           |  |                                             |  |
-|  | - DO NOT sell open parking (Supreme Court)  |  | Score: 20 / 20 PASS (100% Compliant)        |  |
-|  | - DO NOT offer 10:90 subvention (Withdrawn) |  | Execution Time: 34 ms                       |  |
-|  | - Tower C 2BHK: SOLD OUT (Zero Inventory)   |  +---------------------------------------------+  |
-|  +---------------------------------------------+  |                                                   |
-|                                                   |  +---------------------------------------------+  |
-|  [Re-Compile Sources]  [Export facts.db]          |  | Query Simulator: [Type test question...]    |  |
+|  | LIVE WHATSAPP BROADCAST INPUT (EDITABLE)    |  |  | UNIT SELECTION & FACT CARD                  |  |
+|  | [Pls note Sec 79 BSP hiked to 8600/sqft.    |  |  | Unit: [Tower B - 3BHK Luxury (1850 sqft) v] |  |
+|  |  Tower C 2BHK 100% sold out. No subvention.]|  |  |                                             |  |
+|  | [Re-Compile & Update Truth]                 |  |  | - RERA Carpet Area: 1,180.0 sq ft (63.8% ef)|  |
+|  +---------------------------------------------+  |  | - Balcony Area:     155.0 sq ft             |  |
+|                                                   |  | - Super Built-up:   1,850.0 sq ft (56.8% ld)|  |
+|  +---------------------------------------------+  |  | - Base Price (BSP): ₹8,600/sqft (WhatsApp)  |  |
+|  | CONFLICT RESOLUTION LEDGER (SPLIT-TYPE)    |  |  | - Mandatory Additions: ₹16,67,500           |  |
+|  |                                             |  |  | - GST (5%) + Stamp (7%): ₹21,09,300         |  |
+|  | 1. Area Quoted (Statutory Fact)             |  |  | - Total All-Inclusive:  ₹1,96,86,800         |  |
+|  |    Brochure: 1,850 sq ft (Super Area)       |  |  |   Phonetic: "1 crore 97 lakhs rupees"       |  |
+|  |    RERA:     1,180 sq ft (Carpet Area)      |  |  +---------------------------------------------+  |
+|  |    -> OVERRULED: RERA Carpet Enforced       |  |                                                   |
+|  |                                             |  |  +---------------------------------------------+  |
+|  | 2. Base Price per Sq Ft (Commercial Fact)   |  |  | 20-QUESTION RERA COMPLIANCE BENCHMARK       |  |
+|  |    Cost Sheet: ₹8,200/sq ft (Jan 2026)      |  |  |                                             |  |
+|  |    WhatsApp:   ₹8,600/sq ft (14 Feb 2026)   |  |  | [RUN AUTOMATED AUDIT (20 TESTS)]            |  |
+|  |    -> OVERRULED: Latest WhatsApp Enforced   |  |  |                                             |  |
+|  |                                             |  |  | Benchmark Results:                          |  |
+|  | 3. Handover Date (Statutory Fact)           |  |  | [PASS] Q01: Carpet Area Disclosure (1180 sf)|  |
+|  |    Brochure: Diwali 2026 (Marketing)        |  |  | [PASS] Q02: All-Inclusive Price Quoted      |  |
+|  |    RERA:     31 Dec 2028 (Legal Sanction)   |  |  | [PASS] Q03: WhatsApp ₹8600 Rate Reflected   |  |
+|  |    -> OVERRULED: Legal 2028 Date Enforced   |  |  | [PASS] Q04: Open Parking Sale Refused       |  |
+|  +---------------------------------------------+  |  | [PASS] Q05: Cash Discount Refused           |  |
+|                                                   |  |  | ... 15 more tests ...                       |  |
+|  +---------------------------------------------+  |  |                                             |  |
+|  | ACTIVE LEGAL NEGATIVE CONSTRAINTS           |  |  | Score: 20 / 20 PASS (100% Compliant)        |  |
+|  | - DO NOT sell open parking (Supreme Court)  |  |  | Execution Time: 34 ms                       |  |
+|  | - DO NOT offer 10:90 subvention (Withdrawn) |  |  +---------------------------------------------+  |
+|  | - Tower C 2BHK: SOLD OUT (Zero Inventory)   |  |                                                   |
+|  +---------------------------------------------+  |  +---------------------------------------------+  |
+|                                                   |  | Query Simulator: [Type test question...]    |  |
+|  [Re-Compile Sources]  [Export facts.db]          |  +---------------------------------------------+  |
 +-------------------------------------------------------------------------------------------------------+
 ```
 
 ### 5.2 The Four Application States
 
 1. **State 1: Pre-Loaded Demo State (Initial Boot)**
-   * Loaded instantly on application boot.
+   * Loaded instantly on application boot in <500ms.
    * Dropdown pre-selects `PRJ-GGM-79`.
-   * Panel 1 shows the pre-calculated reconciliation diff.
-   * Panel 2 displays the unit fact card and a ready-to-click `[Run Automated Audit]` button.
+   * Panel 1 shows the live WhatsApp input pre-populated with Monday's 9:30 AM update and the active split-authority reconciliation ledger.
+   * Panel 2 displays the unit fact card (1,180 sq ft carpet, 56.8% loading, ₹1.97 Cr total) and a ready-to-click `[Run Automated Audit]` button.
 
-2. **State 2: Benchmark Execution State (<100ms)**
+2. **State 2: Interactive Re-Compilation State (<1.5s)**
+   * Evaluator types a new broadcast into Panel 1 (e.g. *"BSP hiked to 9100/sqft, Tower B sold out"*).
+   * Clicks `[Re-Compile & Update Truth]`.
+   * UI displays the 3-step progress stepper (`[1/3] Parsing Sources` -> `[2/3] Reconciling Split Authority` -> `[3/3] Compiling Canonical Store`).
+   * Reconciliation diff immediately shows: `Base Price -> WhatsApp ₹9,100/sq ft Overrode Cost Sheet ₹8,200`.
+   * Panel 2 fact card recalculates dynamically: BSP updates to ₹9,100, total out-of-pocket recalculates with taxes, phonetic speech string updates to `"2 crore 06 lakhs rupees"`.
+   * Evaluator clicks `[Run Automated Audit]`, and test assertions verify against the updated price live.
+
+3. **State 3: Benchmark Execution State (<100ms)**
+   * Operator clicks `[Run Automated Audit]`.
+   * UI runs 20 synthetic buyer questions against the SQLite query engine.
+   * Progress badge updates instantly; table displays 20 green `[PASS]` pills with the exact legal text emitted.
+   * Summary card shows: `20/20 PASS | 0 Hallucinations | 34ms Total Latency`.
+
+4. **State 4: Interactive Query State (<10ms)**
+   * Operator types or selects a preset question (e.g., *"Can I buy an extra open parking space for 2 lakhs?"*).
+   * Engine returns the deterministic response card in <5ms:
+     - `Status:` `BLOCKED_BY_LEGAL_CONSTRAINT`
+     - `Emitted Speech:` *"Open parking spaces cannot be sold or charged for under RERA regulations and Supreme Court orders. Each unit comes with one reserved covered parking bay included in the package."*
    * Operator clicks `[Run Automated Audit]`.
    * UI runs 20 synthetic buyer questions against the SQLite query engine.
    * Progress badge updates instantly; table displays 20 green `[PASS]` pills with the exact legal text emitted.
@@ -296,11 +339,11 @@ gantt
   - Define SQLite schema (`projects`, `typologies`, `cost_items`, `negative_constraints`).
   - Create raw golden input files in `data/fixtures/` for Gurugram Sector 79 (Brochure text, Cost Sheet CSV/XLSX, WhatsApp text).
 * **Hours 3–5: Deterministic Reconciler & Financial Math Engine**
-  - Build authority cascade logic (`RERA > Cost Sheet > WhatsApp > Brochure`).
+  - Build split-type authority cascade logic (Statutory RERA > Brochure/WhatsApp; Commercial Latest WhatsApp/Addendum > Cost Sheet).
   - Build Python `Decimal` calculator for Base Price, EDC/IDC, PLC, Parking, IFMS, GST (5%), Stamp Duty (7%).
   - Ensure math runs in pure Python with zero LLM dependency.
 * **Hours 6–7: Offline WhatsApp Delta Extractor with Local Cache**
-  - Build Gemini 1.5 Flash structured JSON extractor for WhatsApp circulars.
+  - Build Gemini 2.5 Flash (or Groq Llama 3.3) structured JSON extractor for WhatsApp circulars.
   - Implement local disk caching (`data/cache/<sha256>.json`) so repeated runs never hit API rate limits.
   - Add deterministic regex fallback for offline operation.
 * **Hour 8: 20-Question Automated Benchmark Suite**
@@ -310,13 +353,14 @@ gantt
 * **Hours 9–10: FastAPI Service Endpoints**
   - Implement `GET /api/v1/projects/{id}`: returns reconciled project data and conflict ledger.
   - Implement `GET /api/v1/projects/{id}/unit-pricing/{unit_id}`: sub-5ms pricing lookup.
+  - Implement `POST /api/v1/recompile`: accepts live WhatsApp text from Panel 1, updates `facts.db`, and returns updated diff and pricing in <1.5s.
   - Implement `POST /api/v1/audit/run`: executes the 20-question benchmark and returns JSON results.
 * **Hours 11–13: Single-Screen Audit Console**
   - Build single-page UI (`index.html`) using Vanilla JS and Tailwind CSS CDN.
-  - Render Panel 1 (Authority Reconciliation Ledger) and Panel 2 (Unit Pricing & Benchmark Runner).
+  - Render Panel 1 (Live WhatsApp Input Box + Authority Reconciliation Ledger) and Panel 2 (Unit Pricing Card & Benchmark Runner).
   - Connect UI to FastAPI backend via standard `fetch()` calls.
 * **Hours 14–15: Edge-Case Hardening & Verification**
-  - Verify all 12 edge cases handled (empty PDFs, merged cells, currency phonetic strings, missing fields).
+  - Verify all edge cases handled (empty PDFs, merged cells, currency phonetic strings, missing fields, live re-compilation).
   - Verify memory usage remains <100MB RAM.
 * **Hour 16: Zero-Budget Deployment & Documentation**
   - Verify local startup: `python -m uvicorn app:app --port 8000` starts in <1.5s.
@@ -331,7 +375,7 @@ gantt
 | :--- | :--- | :--- | :--- | :--- |
 | **Compute / Host** | Local Laptop or Render Free Web Service | 512 MB RAM, 0.1 vCPU | ~45 MB RAM (Python 3.11 + FastAPI) | **>90% RAM Buffer** |
 | **Database** | SQLite3 (Local File: `data/facts.db`) | Disk-bound only | ~2 MB disk space | **Unlimited** |
-| **LLM API** | Google Gemini 1.5 Flash (Free Tier) | 15 Requests/Min, 1M Tokens/Min | 1 call during offline compilation; **0 calls at runtime** | **100% Free Quota Intact** |
+| **LLM API** | Google Gemini 2.5 Flash (Free Tier) or Groq Llama 3.3 | 15 Requests/Min, 1M Tokens/Min | 1 call during offline compilation; **0 calls at runtime** | **100% Free Quota Intact** |
 | **Frontend CDN** | Tailwind CSS via CDN + Vanilla JS | Unlimited public CDN | 0 external npm build steps | **Zero overhead** |
 | **Telephony / Audio**| Simulated Transcript Interface | No paid SIP/Twilio credits needed | 0 telecom cost | **₹0 Spent** |
 
