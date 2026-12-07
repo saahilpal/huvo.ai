@@ -3,14 +3,16 @@
 > **Deterministic Ground-Truth Fact Compiler & Sub-5ms Runtime Serving Layer for Indian Real Estate Voice Agents**
 
 [![Status: Production](https://img.shields.io/badge/Status-Production%20Live-emerald?style=flat-square)](https://huvoai.vercel.app)
-[![Tests: 43 Pytest](https://img.shields.io/badge/Tests-43%20Passing%20(0.26s)-brightgreen?style=flat-square)](https://huvoai.vercel.app)
-[![E2E: 38 Playwright](https://img.shields.io/badge/Playwright-38%20Passing-blue?style=flat-square)](https://huvoai.vercel.app)
+[![GitHub: saahilpal/huvo.ai](https://img.shields.io/badge/GitHub-saahilpal%2Fhuvo.ai-181717?style=flat-square&logo=github)](https://github.com/saahilpal/huvo.ai)
+[![Tests: 43 Pytest](https://img.shields.io/badge/Tests-43%20Passing%20(0.26s)-brightgreen?style=flat-square)](tests/)
+[![E2E: 38 Playwright](https://img.shields.io/badge/Playwright-38%20Passing-blue?style=flat-square)](tests/test_chrome_browser_e2e.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
 
-* **Production URL:** [https://huvoai.vercel.app](https://huvoai.vercel.app)
-* **Interactive API Docs:** [https://huvoai.vercel.app/docs](https://huvoai.vercel.app/docs)
-* **Architecture Diagrams (HTML/SVG):** [docs/architecture_diagrams.html](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_diagrams.html)
-* **Editable Draw.io Schematics:** [docs/architecture_hld_lld.drawio](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_hld_lld.drawio)
+* **Live Production Console:** [https://huvoai.vercel.app](https://huvoai.vercel.app)
+* **GitHub Repository:** [https://github.com/saahilpal/huvo.ai](https://github.com/saahilpal/huvo.ai)
+* **Interactive API Docs (Swagger):** [https://huvoai.vercel.app/docs](https://huvoai.vercel.app/docs)
+* **Architecture Diagrams (HTML/SVG):** [docs/architecture_diagrams.html](docs/architecture_diagrams.html) ([Live Preview](https://htmlpreview.github.io/?https://github.com/saahilpal/huvo.ai/blob/main/docs/architecture_diagrams.html))
+* **Editable Draw.io Schematics:** [docs/architecture_hld_lld.drawio](docs/architecture_hld_lld.drawio)
 
 ---
 
@@ -118,8 +120,8 @@ The High-Level Architecture cleanly decouples unstructured ingestion from low-la
 ```
 
 > **Diagram Artifacts:**
-> * Open [docs/architecture_diagrams.html](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_diagrams.html) in your browser for responsive vector views.
-> * Download [docs/architecture_hld_lld.drawio](file:///Users/nitrousoxide/Code/huvo.ai/docs/architecture_hld_lld.drawio) to edit inside Draw.io / diagrams.net.
+> * Open [docs/architecture_diagrams.html](docs/architecture_diagrams.html) ([Live Vector Preview](https://htmlpreview.github.io/?https://github.com/saahilpal/huvo.ai/blob/main/docs/architecture_diagrams.html)) for responsive HLD & LLD views.
+> * Download [docs/architecture_hld_lld.drawio](docs/architecture_hld_lld.drawio) to edit inside Draw.io / diagrams.net.
 
 ---
 
