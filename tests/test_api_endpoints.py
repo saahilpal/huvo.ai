@@ -69,7 +69,7 @@ def test_unit_pricing_sub_5ms():
 
     unit = resp.json()["unit"]
     assert unit["pricing"]["total_all_inclusive"] == 19686800
-    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 97 lakh rupees"
+    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 96 lakh 87 thousand rupees"
     avg_ms = sum(latencies) / len(latencies)
     assert avg_ms < 5.0, f"Average endpoint latency was {avg_ms:.2f}ms"
 

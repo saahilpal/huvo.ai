@@ -56,10 +56,10 @@ Instead of asking LLMs to read 40-page PDFs and perform arithmetic on live voice
                            │
                            ▼
      [Huvo Voice Telephony Agent (Vapi / Retell / LiveKit)]
-       "The all-inclusive cost is 1 crore 97 lakh rupees."
+       "The all-inclusive cost is 1 crore 96 lakh 87 thousand rupees."
 ```
 
-By pre-compiling all multi-source collateral into an immutable SQLite store, runtime queries return in **< 1 ms**, with **pure `Decimal` mathematical precision** and **scripted phonetic speech strings** (`"1 crore 97 lakh rupees"`) ready for TTS audio streaming.
+By pre-compiling all multi-source collateral into an immutable SQLite store, runtime queries return in **< 1 ms**, with **pure `Decimal` mathematical precision** and **scripted phonetic speech strings** (`"1 crore 96 lakh 87 thousand rupees"`) ready for TTS audio streaming.
 
 ---
 
@@ -96,7 +96,7 @@ The High-Level Architecture cleanly decouples unstructured ingestion from low-la
     │   • Sub-millisecond indexed primary-key lookups                      │
     │   • Loading % Formula: ((Super - Carpet) / Carpet) * 100             │
     │   • Carpet Efficiency %: (Carpet / Super) * 100                      │
-    │   • Phonetic Voice Output: "1 crore 97 lakh rupees" (TTS safe)       │
+    │   • Phonetic Voice Output: "1 crore 96 lakh 87 thousand rupees"    │
     │   • Prohibited Parking: Coded as ₹0 / Not Saleable (RERA)            │
     └──────────────────┬───────────────────────────────┬───────────────────┘
                        │                               │
@@ -169,7 +169,7 @@ During a live call, the voice bot requests unit pricing:
    - Eliminates broken TTS output like *"rupees one-nine-seven-zero-four-seven-five-zero"*.
    - Strips leading zeros (*"01"* $\rightarrow$ *"1"*).
    - Enforces singular unit grammar (*"lakh"*, never *"lakhs"*).
-   - Outputs: `1 crore 97 lakh rupees`.
+   - Outputs: `1 crore 96 lakh 87 thousand rupees`.
 
 ---
 
@@ -181,7 +181,7 @@ During a live call, the voice bot requests unit pricing:
 | **Math Accuracy** | Floating-point hallucination (drops taxes) | **100% Deterministic `Decimal`** | Real estate sales are legally binding transactions under RERA Section 12. Arithmetic must be provably exact. |
 | **Storage Engine** | Vector Embeddings (Pinecone, Chroma) | **SQLite Relational B-Tree (WAL)** | Vector similarity is fuzzy and cannot answer *"What is the exact loading percentage?"* Relational indices return in 0.15ms with ₹0 infrastructure cost. |
 | **Authority Precedence**| Prompt instructions ("Trust RERA over brochure") | **Hard-Coded Domain Split Engine** | LLMs ignore negative prompt constraints under high context. Legal boundaries must be enforced at the code layer. |
-| **Speech Generation** | Raw digits (`19704750`) | **Phonetic TTS String (`"1 crore 97 lakh rupees"`)** | Telephony TTS models struggle with Indian numbering conventions (Crores and Lakhs). Scripted strings guarantee natural pronunciation. |
+| **Speech Generation** | Raw digits (`19686800`) | **Phonetic TTS String (`"1 crore 96 lakh 87 thousand rupees"`)** | Telephony TTS models struggle with Indian numbering conventions (Crores, Lakhs, and Thousands). Scripted strings guarantee natural pronunciation. |
 
 ---
 

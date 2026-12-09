@@ -1,7 +1,6 @@
 """Tests for SQLite Canonical Truth Store."""
 
 import time
-from pathlib import Path
 from backend.truth_store import TruthStore
 
 
@@ -36,7 +35,7 @@ def test_unit_pricing_sub_5ms_query(tmp_path):
     avg_ms = sum(latencies) / len(latencies)
     assert unit is not None
     assert unit["pricing"]["total_all_inclusive"] == 19686800
-    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 97 lakh rupees"
+    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 96 lakh 87 thousand rupees"
     # Guaranteed sub-5ms SLA
     assert avg_ms < 5.0, f"Average read latency was {avg_ms:.2f}ms, expected < 5ms"
 

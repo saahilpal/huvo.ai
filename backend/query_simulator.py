@@ -175,7 +175,7 @@ def evaluate_buyer_query(project_data: Dict[str, Any], question: str, unit_id: O
         total_inr = p.get("formatted_inr", "₹1,96,86,800")
         if total_inr and not str(total_inr).startswith("₹"):
             total_inr = f"₹{total_inr}"
-        speech = p.get("phonetic_speech_text", "1 crore 97 lakh rupees")
+        speech = p.get("phonetic_speech_text", "1 crore 96 lakh 87 thousand rupees")
         answer = (
             f"The complete all-inclusive price for the {unit_name} is {speech} ({total_inr}). "
             f"This includes base sale price at ₹{bsp_rate:,}/sq ft, EDC/IDC, covered car parking, club membership, IFMS, {p.get('gst_rate_pct', 5.0)}% GST, and {p.get('stamp_duty_pct', 7.0)}% stamp duty."
