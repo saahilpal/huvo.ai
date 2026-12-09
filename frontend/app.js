@@ -866,6 +866,7 @@ async function resetProjectFixtures() {
  */
 async function simulateQuestion(questionText) {
   elements.simQueryInput.value = questionText;
+  if (elements.simResultBox) elements.simResultBox.classList.remove('hidden');
   
   // Call backend deterministic simulator endpoint
   try {
