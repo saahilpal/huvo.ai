@@ -4,7 +4,7 @@
 
 [![Status: Production](https://img.shields.io/badge/Status-Production%20Live-emerald?style=flat-square)](https://huvoai.vercel.app)
 [![GitHub: saahilpal/huvo.ai](https://img.shields.io/badge/GitHub-saahilpal%2Fhuvo.ai-181717?style=flat-square&logo=github)](https://github.com/saahilpal/huvo.ai)
-[![Tests: 43 Pytest](https://img.shields.io/badge/Tests-43%20Passing%20(0.26s)-brightgreen?style=flat-square)](tests/)
+[![Tests: 48 Pytest](https://img.shields.io/badge/Tests-48%20Passing%20(0.44s)-brightgreen?style=flat-square)](tests/)
 [![E2E: 38 Playwright](https://img.shields.io/badge/Playwright-38%20Passing-blue?style=flat-square)](tests/test_chrome_browser_e2e.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
 
@@ -29,7 +29,7 @@ When builders deploy standard LLM voice agents (e.g. prompt-stuffing brochures i
 * **Attention Dilution Across Towers:** When a 40-page brochure mentions Tower A (3BHK, 1,350 sq ft) and Tower C (2BHK, 980 sq ft), LLMs regularly swap room dimensions and balconies between towers during multi-turn voice dialogs.
 * **Floating-Point Arithmetic Failures:** Voice bots attempting mental math during text generation drop mandatory charges (e.g. omitting ₹8.32L in EDC/IDC or ₹8.89L in 5% GST), misquoting all-inclusive prices by ₹20L–₹40L.
 * **Severe RERA Legal Liabilities:**
-  * **Carpet Area vs. Super Built-up:** Quoting super built-up area (1,850 sq ft) as usable area instead of the sanctioned RERA carpet area (1,180 sq ft) violates **RERA Section 4(2)(h)** and **Section 12** (false marketing claims), carrying penalties up to **10% of total project cost** or cancellation of project registration.
+  * **Carpet Area vs. Super Built-up:** Quoting super built-up area (1,850 sq ft) as usable area instead of the sanctioned RERA carpet area (1,180 sq ft) violates **RERA Section 4(2)(h)** and **Section 12** (false marketing claims — obligating full refund with interest & compensation), while general contraventions carry penalties up to **5% of estimated project cost** under **Section 61** (and **10%** for non-registration under **Section 59**).
   * **Illegal Open Parking Sale:** Promising open car parking for ₹2 Lakhs violates Supreme Court of India precedent (*Nahalchand Laloochand Pvt. Ltd. v. Panchali Co-operative Housing Society Ltd.*) and state RERA rules. Open parking is a common facility and cannot be sold.
   * **Stale Rates on Telephony:** Quoting an outdated ₹8,200/sq ft rate after an authorized ₹8,600 hike causes buyer price shock at the sales gallery, killing deal conversions.
 
@@ -151,15 +151,16 @@ During a live call, the voice bot requests unit pricing:
    # Statutory & Infrastructure Add-ons
    edc_idc = super_built_up * edc_rate    # 1,850 * 450 = ₹8,32,500
    ifms = super_built_up * ifms_rate      # 1,850 * 100 = ₹1,85,000
-   parking = covered_parking_charge       # ₹5,00,000 (Open parking = ₹0)
-   club = club_membership                 # ₹3,50,000
+   parking = covered_parking_charge       # ₹4,00,000 (Open parking = ₹0)
+   club = club_membership                 # ₹2,50,000
    
-   # Pre-Tax Subtotal & Mandatory 5% GST
-   pre_tax = base_price + edc_idc + ifms + parking + club
-   gst = (pre_tax * Decimal("0.05")).quantize(Decimal("1")) # ₹8,89,750
+   # Pre-Tax Subtotal, Mandatory 5% GST & 7% Stamp Duty
+   pre_tax = base_price + edc_idc + ifms + parking + club # ₹1,75,77,500
+   gst = (pre_tax * Decimal("0.05")).quantize(Decimal("1"))        # ₹8,78,875
+   stamp_duty = (pre_tax * Decimal("0.07")).quantize(Decimal("1")) # ₹12,30,425
    
    # All-Inclusive Total Cost
-   total = pre_tax + gst                  # ₹1,97,04,750
+   total = pre_tax + gst + stamp_duty     # ₹1,96,86,800
    ```
 3. **Strict Area Metrics:**
    - **Loading %:** `((super_built_up - carpet_area) / carpet_area) * 100` $\rightarrow$ `((1850 - 1180) / 1180) * 100 = 56.8%`
@@ -194,7 +195,7 @@ Measured on Apple Silicon (M-series) and Vercel Serverless environment:
 | **Pre-Launch Fact Check (20 Assertions)** | `< 50.0 ms` | **0.54 ms** | Full 20-point RERA assertion suite |
 | **Price & Inventory Update (Cache)** | `< 10.0 ms` | **0.60 ms** | SHA-256 disk cache retrieval |
 | **Price & Inventory Update (Groq LLM)** | `< 1,500 ms` | **285 ms** | Live Groq API (`qwen/qwen3.8-27b`) |
-| **Backend Unit & Integration Tests** | 100% Pass | **0.26 s** | **43 / 43 tests passed** (`pytest`) |
+| **Backend Unit & Integration Tests** | 100% Pass | **0.44 s** | **48 / 48 tests passed** (`pytest`) |
 | **Headless Chrome Browser E2E Tests** | 100% Pass | **4.1 s** | **38 / 38 assertions passed** (`Playwright`) |
 
 ---
@@ -222,8 +223,8 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser to acces
 ### Running Test Suites
 
 ```bash
-# Run all 43 backend unit tests
-pytest -v
+# Run all 48 backend unit tests
+pytest -v --ignore=tests/test_chrome_browser_e2e.py
 
 # Run 38 headless Chrome browser E2E tests
 python3 tests/test_chrome_browser_e2e.py
@@ -279,12 +280,19 @@ The web UI is organized into a guided 3-step operations workflow:
 
 ---
 
-## 10. Honest Prototype Boundaries
+## 10. Honest Prototype Boundaries & Next 3 Areas
 
-To maintain engineering integrity, here is what this prototype intentionally does **not** do:
-1. **No Scanned Image OCR:** Requires digital PDFs with selectable text layers, spreadsheets, or text bulletins. Scanned image rasters without text streams are rejected cleanly.
+This is an independent prototype built from an external assumption about Indian real estate sales operations (that pricing and inventory updates arrive ad-hoc across RERA PDFs, spreadsheets, and sales circulars). It does not claim Huvo AI natively ingests WhatsApp today.
+
+### Current Prototype Limits
+1. **No Scanned Image OCR:** Requires digital PDFs with selectable text layers, CSVs, or text bulletins. Scanned image rasters without text streams are rejected (`HTTP 422 ERR_PDF_NO_TEXT`).
 2. **No RERA Portal Scraping:** State RERA portals enforce dynamic session tokens and CAPTCHAs. Regulatory records must be uploaded as digital registration filings.
-3. **No Downstream Audio Telephony:** The engine outputs structured JSON and phonetic speech strings for telephony orchestrators (Vapi, Retell, LiveKit) and TTS providers (ElevenLabs, Cartesia, Deepgram) rather than executing telephony SIP calls directly.
+3. **No Downstream Audio Telephony:** Outputs structured JSON and phonetic speech strings for telephony orchestrators rather than executing SIP/telephony calls directly.
+
+### Next 3 Areas to Build
+1. **CRM & Campaign Webhooks:** Sync reconciled unit availability and pricing directly into outbound lead-qualification campaigns and CRM records (Salesforce, HubSpot, Zoho, LeadSquared).
+2. **Noisy ASR Transcript Handling:** Add fuzzy/phonetic matching and slot normalization for live voice transcripts instead of relying solely on regex intent routing.
+3. **Multi-Tab Excel Parsing:** Support real `.xlsx` builder cost sheets with multiple tower tabs, floor-rise matrices, and PLC tables.
 
 ---
 
@@ -304,11 +312,9 @@ To maintain engineering integrity, here is what this prototype intentionally doe
 │   ├── facts.db                # SQLite canonical ground-truth database
 │   └── sample_collateral/      # Test brochures and cost sheets
 ├── docs/
+│   ├── api_handoff.md            # REST API specification & payload examples
 │   ├── architecture_hld_lld.drawio # Native Draw.io XML schematic (HLD & LLD)
-│   ├── architecture_diagrams.html  # Interactive HTML/SVG architecture viewer
-│   ├── 01_problem_reality_report.md
-│   ├── 02_two_option_prototype_spec.md
-│   └── 03_master_prototype_spec.md
+│   └── architecture_diagrams.html  # Interactive HTML/SVG architecture viewer
 ├── frontend/
 │   ├── index.html              # Clean B2B SaaS console (Tailwind & vanilla JS)
 │   └── app.js                  # Frontend controller & reactive state machine

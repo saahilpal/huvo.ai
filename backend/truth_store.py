@@ -5,7 +5,6 @@ Atomic ACID transactions for re-compilation.
 """
 
 import sqlite3
-import json
 import time
 import os
 from pathlib import Path
@@ -230,11 +229,73 @@ class TruthStore:
 
     def recompile_project(self, project_id: str, live_whatsapp_text: str) -> Dict[str, Any]:
         """Recompiles project with updated live WhatsApp broadcast in <1.5s."""
+        import re
+
         prj_dir = FIXTURES_DIR / project_id
         if not prj_dir.exists():
             raise FileNotFoundError(f"ERR_PROJECT_NOT_FOUND: Project fixtures not found for {project_id}")
+
+        existing = self.get_project(project_id)
         reconciler = Reconciler(prj_dir)
         reconciled = reconciler.reconcile(live_whatsapp_text)
+
+        if existing and not reconciled.get("invalid_bsp_rate"):
+            # Detect explicit inventory reopening (e.g. "Tower C 2BHK units open for booking")
+            lifted_freeze = False
+            lift_match = re.search(
+                r"(?:tower\s+([A-Za-z0-9]+))?[^\.\n]*?([1-5]\s*bhk)?[^\.\n]*?(?:open\s+for\s+booking|available\s+for\s+booking|reopened)",
+                live_whatsapp_text,
+                re.IGNORECASE,
+            )
+            lift_tokens = []
+            if lift_match:
+                if lift_match.group(1):
+                    lift_tokens.append(f"TOWER {lift_match.group(1).upper()}")
+                if lift_match.group(2):
+                    lift_tokens.append(lift_match.group(2).upper().replace(" ", ""))
+
+            existing_constraints = existing.get("negative_constraints", [])
+            merged_constraints = list(reconciled.get("negative_constraints", []))
+            seen = {(c.get("constraint_type"), c.get("rule_text")) for c in merged_constraints}
+
+            for c in existing_constraints:
+                ctype = c.get("constraint_type", "")
+                rtext = c.get("rule_text", "")
+                if ctype == "INVENTORY_FREEZE" and lift_match:
+                    if not lift_tokens or all(tok in rtext.upper() for tok in lift_tokens):
+                        lifted_freeze = True
+                        continue
+                if ctype in ("INVENTORY_FREEZE", "COMMERCIAL_WITHDRAWAL", "STATUTORY_OVERRIDE_BLOCKED"):
+                    key = (ctype, rtext)
+                    if key not in seen:
+                        merged_constraints.append({
+                            "constraint_type": ctype,
+                            "rule_text": rtext,
+                            "legal_reference": c.get("legal_reference", ""),
+                            "active": bool(c.get("active", 1)),
+                        })
+                        seen.add(key)
+
+            reconciled["negative_constraints"] = merged_constraints
+            if lifted_freeze:
+                reconciled["changes_detected"] = True
+
+            # Sync unit SOLD_OUT status with active INVENTORY_FREEZE constraints
+            active_freezes = [
+                c["rule_text"].upper()
+                for c in merged_constraints
+                if c.get("constraint_type") == "INVENTORY_FREEZE"
+            ]
+            for u in reconciled.get("units", []):
+                udesc = f"{u.get('tower', '')} {u.get('name', '')}".upper()
+                uid = u.get("unit_id", "").upper()
+                if any(
+                    all(tok in udesc or tok in uid for tok in re.findall(r"TOWER\s+[A-Z0-9]+|[1-5]BHK", ftext))
+                    for ftext in active_freezes
+                    if re.findall(r"TOWER\s+[A-Z0-9]+|[1-5]BHK", ftext)
+                ):
+                    u["status"] = "SOLD_OUT"
+
         # Only persist to SQLite if valid changes occurred or statutory block was recorded
         if (reconciled.get("changes_detected") or reconciled.get("statutory_override_blocked")) and not reconciled.get("invalid_bsp_rate"):
             self.save_reconciled_project(reconciled)

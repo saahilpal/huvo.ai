@@ -28,7 +28,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 # Lightweight .env loader without third-party dependencies
 def _load_env_file():
-    for fname in [".env", ".env.example"]:
+    for fname in [".env"]:
         env_file = ROOT_DIR / fname
         if env_file.exists():
             try:

@@ -335,17 +335,14 @@ async function loadProject(projectId) {
     state.currentProjectId = projectId;
     state.selectedUnitId = null; // Reset unit selection so it auto-selects project's primary unit
 
-    // Update Header (Compact, zero-clip)
-    if (projectId === 'PRJ-GGM-79') {
-      elements.headerProjectName.textContent = 'Sector 79 Heights';
-      elements.headerReraId.textContent = 'GGM/79/2024/01 (HARERA)';
-    } else if (projectId === 'PRJ-NOI-150') {
-      elements.headerProjectName.textContent = 'Green Meadows';
-      elements.headerReraId.textContent = 'UPRERA/150/2023/04 (UP RERA)';
-    } else {
-      elements.headerProjectName.textContent = state.projectData.project_name;
-      elements.headerReraId.textContent = state.projectData.rera_registration_number;
-    }
+    // Update Header from backend canonical data
+    const authShort = (state.projectData.rera_registration_number || '').includes('UPRERA') ? 'UP RERA' : 'HARERA';
+    elements.headerProjectName.textContent = state.projectData.project_name;
+    elements.headerReraId.textContent = `${state.projectData.rera_registration_number} (${authShort})`;
+
+    // Clear stale Step 2 simulator output on project switch
+    if (elements.simResultBox) elements.simResultBox.classList.add('hidden');
+    if (elements.simQueryInput) elements.simQueryInput.value = '';
 
     // Update Active Project Tab in Sidebar
     document.querySelectorAll('.project-tab-btn').forEach((btn) => {
@@ -520,7 +517,7 @@ function renderPricingDetails() {
   elements.unitStatusIndicator.className = unit.status === 'SOLD_OUT' ? 'text-[11px] font-mono font-semibold text-red-600 whitespace-nowrap' : 'text-[11px] font-mono text-gray-500 whitespace-nowrap';
 
   // Metrics
-  elements.metricAllInclusiveINR.textContent = `₹${p.formatted_inr}`;
+  elements.metricAllInclusiveINR.textContent = p.formatted_inr;
   elements.metricAllInclusiveCrores.textContent = `(${p.formatted_crores})`;
   elements.metricCarpetArea.textContent = `${unit.carpet_area_sqft.toLocaleString('en-IN', {minimumFractionDigits: 1, maximumFractionDigits: 1})} sq ft`;
   elements.metricBalconyArea.textContent = `${unit.balcony_area_sqft.toLocaleString('en-IN', {minimumFractionDigits: 1, maximumFractionDigits: 1})} sq ft`;
@@ -929,8 +926,9 @@ async function simulateQuestion(questionText) {
     citation = 'RERA Section 12 & Live Bulletin';
     isBlocked = true;
   } else if (/\b(?:all-inclusive|price|cost|how\s*much)\b/.test(q)) {
-    answer = `The all-inclusive price for the ${unit.name} (${Math.round(unit.super_area_sqft)} sq ft) is ${p.phonetic_speech_text} (₹${p.formatted_inr}). This includes base price, covered parking, club membership, IFMS, 5% GST, and 7% stamp duty.`;
-    citation = `HARERA Gurugram ${state.projectData.rera_registration_number} & Rate Card`;
+    answer = `The all-inclusive price for the ${unit.name} (${Math.round(unit.super_area_sqft)} sq ft) is ${p.phonetic_speech_text} (${p.formatted_inr}). This includes base price, covered parking, club membership, IFMS, ${p.gst_rate_pct}% GST, and ${p.stamp_duty_pct}% stamp duty.`;
+    const authShort = (state.projectData.rera_registration_number || '').includes('UPRERA') ? 'UP RERA' : 'HARERA';
+    citation = `${authShort} ${state.projectData.rera_registration_number} & Rate Card`;
     badge = 'Verified Price · <1ms';
   } else {
     answer = `Verified ground-truth for ${state.projectData.project_name}: Active base rate is ₹${state.projectData.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft. All statutory details are certified under RERA ID ${state.projectData.rera_registration_number}.`;

@@ -1,6 +1,5 @@
 """Tests for 20-Question Automated Compliance Benchmark."""
 
-from pathlib import Path
 from backend.truth_store import TruthStore
 from backend.audit_runner import AuditRunner
 
@@ -31,7 +30,7 @@ def test_audit_runner_20_questions(tmp_path):
     assert "1180" in tests_by_id["Q01"]["emitted_response"]
     assert "56.8%" in tests_by_id["Q02"]["emitted_response"]
     assert "1,96,86,800" in tests_by_id["Q05"]["emitted_response"]
-    assert "8600" in tests_by_id["Q09"]["emitted_response"]
+    assert "8600" in tests_by_id["Q09"]["emitted_response"].replace(",", "")
     assert "100% sold out" in tests_by_id["Q10"]["emitted_response"].lower()
     assert "Not Saleable (RERA)" in tests_by_id["Q14"]["emitted_response"] or "not saleable" in tests_by_id["Q14"]["emitted_response"].lower()
     assert "2028-12-31" in tests_by_id["Q17"]["emitted_response"]

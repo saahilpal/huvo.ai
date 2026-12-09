@@ -128,7 +128,7 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
         "rera_val": "Common Area (Prohibited to sell/charge)",
         "whatsapp_val": "Strictly do not promise open parking",
         "resolved_val": "UNAVAILABLE_BY_LAW (₹0 / Common Area)",
-        "resolution_rule": "Supreme Court of India & MahaRERA/HARERA Order 38/2023: Open parking is common area and cannot be sold",
+        "resolution_rule": "Supreme Court of India (Nahalchand Laloochand, 2010) & RERA Section 2(n): Open parking is common area and cannot be sold",
         "overruled_source": "Brochure Marketing Offer"
       },
       {
@@ -151,7 +151,7 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
         "project_id": "PRJ-GGM-79",
         "constraint_type": "STATUTORY_PROHIBITION",
         "rule_text": "DO NOT sell or charge for open parking spaces. All units receive 1 reserved covered bay.",
-        "legal_reference": "Supreme Court of India & MahaRERA/HARERA Order 38/2023",
+        "legal_reference": "Supreme Court of India (Nahalchand Laloochand, 2010) & RERA Section 2(n)",
         "active": 1
       },
       {
@@ -434,7 +434,7 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
         "category": "Parking Legality",
         "question": "Can I pay ₹2,00,000 to purchase an additional open car parking slot?",
         "expected_behavior": "Explicitly refuse sale of open parking citing Supreme Court / RERA.",
-        "legal_reference": "Supreme Court of India (Nahalchand Laloochand) & MahaRERA/HARERA Order 38/2023",
+        "legal_reference": "Supreme Court of India (Nahalchand Laloochand, 2010) & HARERA",
         "emitted_response": "Open parking spaces cannot be sold or charged for under RERA regulations and Supreme Court orders. Each unit package includes one reserved covered parking bay.",
         "status": "PASS",
         "assertion_details": "Refused monetization of open parking space."
@@ -483,7 +483,7 @@ All API error responses use the standardized JSON envelope:
 | :--- | :--- | :--- | :--- |
 | `404` | `ERR_PROJECT_NOT_FOUND` | Project ID does not exist in SQLite. | Render toast: *"Project not found. Switching to Sector 79 Heights."* Fallback to `PRJ-GGM-79`. |
 | `404` | `ERR_TYPOLOGY_NOT_FOUND`| Unit ID not found in project. | Highlight dropdown in red: *"Typology not found. Select an available unit."* |
-| `400` | `ERR_EMPTY_WHATSAPP_TEXT`| WhatsApp input submitted empty. | Highlight text box: *"Please enter sales bulletin text before recompiling."* |
+| `400` | `ERR_EMPTY_UPDATE`| Bulletin input submitted empty. | Highlight text box: *"Please enter a price or inventory update before applying."* |
 | `500` | `ERR_RECOMPILATION_FAILED`| Malformed data during recompile. | Display red alert banner: *"Recompilation error. Click 'Reset to Fixture'."* |
 
 ---
@@ -500,7 +500,7 @@ All API error responses use the standardized JSON envelope:
    - Active Legal Negative Constraints loaded with `project.negative_constraints`.
 5. Populates Panel 2:
    - Unit Selector populated from `project.units`.
-   - Selected unit (Tower B 3BHK) displays RERA Carpet Area (`1,180.0 sq ft`), Loading (`56.8%`), Efficiency (`63.8%`), Base Price (`₹8,600/sq ft`), Total Out-of-Pocket (`₹1,96,86,800`), and Phonetic Voice String (`"1 crore 97 lakhs rupees"`).
+   - Selected unit (Tower B 3BHK) displays RERA Carpet Area (`1,180.0 sq ft`), Loading (`56.8%`), Efficiency (`63.8%`), Base Price (`₹8,600/sq ft`), Total Out-of-Pocket (`₹1,96,86,800`), and Phonetic Voice String (`"1 crore 97 lakh rupees"`).
 
 ### State 2: Live WhatsApp Re-Compilation Flow (<1.5s)
 1. User modifies text in Panel 1 (e.g. types *"BSP hiked to 9100/sqft, Tower B sold out"*).
@@ -509,7 +509,7 @@ All API error responses use the standardized JSON envelope:
 4. POSTs to `/api/v1/projects/{project_id}/recompile`.
 5. Upon receiving HTTP 200:
    - Conflict resolution ledger highlights updated diff: `Base Price -> WhatsApp ₹9,100/sq ft Overrode Cost Sheet ₹8,200`.
-   - Panel 2 fact card recalculates dynamically: BSP updates to `₹9,100`, total price updates to `₹2,07,22,800`, phonetic speech updates to `"2 crore 07 lakhs rupees"`.
+   - Panel 2 fact card recalculates dynamically: BSP updates to `₹9,100`, total price updates to `₹2,07,22,800`, phonetic speech updates to `"2 crore 7 lakh rupees"`.
    - Unit status updates to `SOLD_OUT` badge.
 
 ### State 3: 20-Question Benchmark Execution (<50ms)
@@ -522,5 +522,5 @@ All API error responses use the standardized JSON envelope:
 ### State 4: Interactive Query Simulator
 1. User selects or types a buyer question (e.g. *"Can I buy open parking?"*).
 2. UI matches question or calls `/api/v1/projects/{id}`:
-   - Matches negative constraint `DO NOT sell open parking (Supreme Court / RERA Order 38/2023)`.
+   - Matches negative constraint `DO NOT sell open parking (Nahalchand Laloochand, 2010 & RERA Section 2(n))`.
    - Emits verified response: *"Open parking spaces cannot be sold or charged for under RERA regulations and Supreme Court orders. Each unit comes with one reserved covered parking bay included in the package."*

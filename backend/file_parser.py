@@ -12,8 +12,7 @@ import io
 import re
 import csv
 from pathlib import Path
-from decimal import Decimal
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 from pypdf import PdfReader
 
 from backend.whatsapp_extractor import extract_whatsapp_delta
@@ -156,9 +155,9 @@ def parse_uploaded_file(filename: str, file_bytes: bytes) -> Dict[str, Any]:
             "source_value": "Marketed for sale / booking",
             "tier": "Brochure Claim",
             "status": "BLOCKED_BY_RERA",
-            "reason": "Supreme Court Order 38/2023 prohibits sale of open bays as independent units."
+            "reason": "Supreme Court (Nahalchand Laloochand, 2010) & RERA Section 2(n) prohibit sale of open bays as independent units."
         })
-        blocked_changes.append("Open parking marketing offer blocked by RERA Order 38/2023.")
+        blocked_changes.append("Open parking marketing offer blocked by Nahalchand Laloochand (2010) & RERA Section 2(n).")
 
     # Check Possession Date Claims (Brochure Claim -> BLOCKED BY RERA)
     if "diwali" in extracted_text.lower() or "2026" in extracted_text.lower():

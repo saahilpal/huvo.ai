@@ -7,7 +7,7 @@ and a 20-question automated RERA compliance benchmark in <50ms.
 import os
 from pathlib import Path
 from contextlib import asynccontextmanager
-from typing import Dict, Any, Optional
+from typing import Optional
 from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException, Request, Query, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,7 +18,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 
 # Lightweight .env loader without third-party dependencies
 def _load_env_file():
-    for fname in [".env", ".env.example"]:
+    for fname in [".env"]:
         env_file = ROOT_DIR / fname
         if env_file.exists():
             try:

@@ -160,7 +160,7 @@ class Reconciler:
             negative_constraints.append({
                 "constraint_type": "STATUTORY_OVERRIDE_BLOCKED",
                 "rule_text": "Attempted commercial override of statutory RERA facts BLOCKED. Carpet area and open parking prohibitions are fixed by law and cannot be altered by sales updates.",
-                "legal_reference": "Real Estate (Regulation and Development) Act 2016 & Supreme Court / Order 38/2023",
+                "legal_reference": "Real Estate (Regulation and Development) Act 2016 & Supreme Court (Nahalchand Laloochand, 2010)",
                 "active": True
             })
 
