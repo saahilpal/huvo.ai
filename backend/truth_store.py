@@ -58,7 +58,8 @@ class TruthStore:
                     active_bsp_rate_sqft INTEGER,
                     whatsapp_broadcast_text TEXT,
                     whatsapp_timestamp TEXT,
-                    updated_at REAL
+                    updated_at REAL,
+                    version INTEGER NOT NULL DEFAULT 1
                 );
 
                 CREATE TABLE IF NOT EXISTS typologies (
@@ -124,6 +125,9 @@ class TruthStore:
                 CREATE INDEX IF NOT EXISTS idx_diffs_proj ON reconciliation_diffs(project_id);
                 CREATE INDEX IF NOT EXISTS idx_constraints_proj ON negative_constraints(project_id);
             """)
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(projects)").fetchall()}
+            if "version" not in cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
 
     def save_reconciled_project(self, data: dict[str, Any]):
         """Persists a complete reconciled project bundle inside an atomic transaction."""
@@ -131,13 +135,25 @@ class TruthStore:
         now = time.time()
 
         with self.get_connection() as conn:
-            # 1. Update project
+            # 1. Update project (preserve and increment optimistic lock version)
             conn.execute("""
-                INSERT OR REPLACE INTO projects (
+                INSERT INTO projects (
                     project_id, project_name, rera_registration_number, promoter_name,
                     authority, sanctioned_completion_date, location, active_bsp_rate_sqft,
-                    whatsapp_broadcast_text, whatsapp_timestamp, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    whatsapp_broadcast_text, whatsapp_timestamp, updated_at, version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                ON CONFLICT(project_id) DO UPDATE SET
+                    project_name = excluded.project_name,
+                    rera_registration_number = excluded.rera_registration_number,
+                    promoter_name = excluded.promoter_name,
+                    authority = excluded.authority,
+                    sanctioned_completion_date = excluded.sanctioned_completion_date,
+                    location = excluded.location,
+                    active_bsp_rate_sqft = excluded.active_bsp_rate_sqft,
+                    whatsapp_broadcast_text = excluded.whatsapp_broadcast_text,
+                    whatsapp_timestamp = excluded.whatsapp_timestamp,
+                    updated_at = excluded.updated_at,
+                    version = projects.version + 1
             """, (
                 project_id,
                 data.get("project_name", ""),

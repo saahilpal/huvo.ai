@@ -43,8 +43,11 @@ from backend.audit_runner import AuditRunner
 from backend.file_parser import FileParseError, parse_uploaded_file
 from backend.query_simulator import evaluate_buyer_query
 from backend.truth_store import TruthStore
+from backend.whatsapp_webhook import router as whatsapp_webhook_router
+from backend.whatsapp_webhook import set_store_getter
 
 store = TruthStore()
+set_store_getter(lambda: store)
 audit_runner = AuditRunner(store)
 _session_stores: dict[str, TruthStore] = {}
 SESSION_DIR = Path(tempfile.gettempdir()) / "huvo_sessions"
@@ -86,6 +89,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-Session-ID", "X-Admin-Token", "Authorization", "X-Filename"],
 )
+
+app.include_router(whatsapp_webhook_router)
 
 frontend_dir = os.path.join(os.path.dirname(__file__), "frontend")
 if os.path.exists(frontend_dir):
