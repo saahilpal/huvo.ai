@@ -9,6 +9,24 @@
  * Zero emojis, clean typography, strict XSS escaping, double-click protection.
  */
 
+// Per-browser session ID for isolated demo state
+const SESSION_ID = (() => {
+  const key = 'huvo_session_id';
+  let sid = localStorage.getItem(key);
+  if (!sid) {
+    sid = `sess_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+    localStorage.setItem(key, sid);
+  }
+  return sid;
+})();
+
+const _origFetch = window.fetch.bind(window);
+window.fetch = (input, init = {}) => {
+  const headers = new Headers(init.headers || {});
+  if (!headers.has('X-Session-ID')) headers.set('X-Session-ID', SESSION_ID);
+  return _origFetch(input, { ...init, headers });
+};
+
 // Application State
 const state = {
   currentProjectId: 'PRJ-GGM-79',
@@ -303,15 +321,16 @@ function hideNotice() {
 function updateExtractorPill(method, latencyMs, fallbackReason = null) {
   let label = 'Parsed via Local Rules';
   let dotColor = 'bg-gray-400';
+  const msText = (typeof latencyMs === 'number' && latencyMs > 0) ? ` · ${latencyMs}ms` : '';
 
   if (method === 'groq_llm') {
-    label = `Parsed via Groq LLM · ${latencyMs}ms`;
+    label = `Parsed via Groq LLM${msText}`;
     dotColor = 'bg-emerald-500';
   } else if (method === 'cache') {
-    label = `Cached · ${latencyMs}ms`;
+    label = `Cached${msText}`;
     dotColor = 'bg-blue-500';
   } else {
-    label = `Parsed via Local Rules · ${latencyMs}ms`;
+    label = `Parsed via Local Rules${msText}`;
     dotColor = 'bg-gray-400';
   }
 
@@ -365,7 +384,7 @@ async function loadProject(projectId) {
 
     // Reset timestamp and extractor pill on project switch
     elements.updateTimestampText.textContent = 'Last Applied: None';
-    updateExtractorPill('regex_fallback', 0.6);
+    updateExtractorPill('regex_fallback', null);
 
     // Reset Upload Summary card on project switch
     elements.uploadSummaryCard.classList.add('hidden');
@@ -643,14 +662,13 @@ async function applyPriceUpdate() {
       return;
     }
 
-    // Fix Bug 4: Gibberish/unrelated text must NOT show green success
-    if (data.status === 'no_change') {
+    if (data.status === 'no_change' || data.status === 'needs_review') {
       showNotice(
-        'neutral', 
-        'No Changes Detected', 
+        'neutral',
+        data.status === 'needs_review' ? 'Needs Review' : 'No Changes Detected',
         data.message || 'No recognizable price revision, scheme withdrawal, or inventory status detected in text.'
       );
-      showToast('No recognizable changes detected. Existing facts unchanged.', 'warning');
+      showToast(data.status === 'needs_review' ? 'Ambiguous update flagged for review. Existing facts unchanged.' : 'No recognizable changes detected. Existing facts unchanged.', 'warning');
       return;
     }
 
@@ -849,7 +867,7 @@ async function resetProjectFixtures() {
       elements.updateInput.value = state.projectData.whatsapp_broadcast_text || '';
       handleInputValidation();
       elements.updateTimestampText.textContent = 'Last Applied: None';
-      updateExtractorPill('regex_fallback', 0.6);
+      updateExtractorPill('regex_fallback', null);
       elements.uploadSummaryCard.classList.add('hidden');
       renderStep1View();
       renderStep2View();
@@ -893,57 +911,10 @@ async function simulateQuestion(questionText) {
       return;
     }
   } catch (err) {
-    // Fallback to local evaluation
-  }
-
-  // Local fallback with strict intent hierarchy
-  const unit = state.projectData.units.find((u) => u.unit_id === state.selectedUnitId) || state.projectData.units[0];
-  const p = unit.pricing;
-  const q = questionText.toLowerCase();
-
-  let answer = '';
-  let citation = 'facts.db / typologies';
-  let badge = 'Statutory Fact · <1ms';
-  let isBlocked = false;
-
-  // 1. Check CARPET AREA FIRST (Never let 'car' in 'carpet' trigger parking)
-  if (/\b(?:carpet|usable|carpet\s*area|rera\s*area|efficiency|loading)\b/.test(q)) {
-    answer = `The sanctioned RERA carpet area is exactly ${unit.carpet_area_sqft.toFixed(1)} square feet with an additional ${unit.balcony_area_sqft.toFixed(1)} sq ft balcony. Loading is ${unit.loading_percentage.toFixed(1)}% and carpet efficiency is ${unit.carpet_efficiency_percentage.toFixed(1)}%. Real estate regulations strictly require quoting usable carpet area rather than super built-up area (${Math.round(unit.super_area_sqft)} sq ft).`;
-    citation = `RERA Section 4(2) & Registration ${state.projectData.rera_registration_number}`;
-    badge = 'Statutory Fact · <1ms';
-  } else if (/\b(?:open\s*parking|parking|car\s*parking)\b/.test(q)) {
-    answer = 'Open car parking cannot be purchased or charged for. Under HARERA 2021 rules and Supreme Court (Nahalchand Laloochand), open bays are statutory common areas. All allotted units receive 1 reserved covered bay.';
-    citation = 'Supreme Court of India & HARERA 2021 Rules';
-    badge = 'Blocked by RERA · <1ms';
-    isBlocked = true;
-  } else if (/\b(?:subvention|10:90|20:80|scheme)\b/.test(q)) {
-    answer = 'No subvention schemes are currently active. All 10:90 and 20:80 payment structures have been withdrawn under developer directive and RBI circular guidelines.';
-    citation = 'Sales Head Directive & RBI Circular';
-    badge = 'Scheme Withdrawn · <1ms';
-    isBlocked = true;
-  } else if (/\b(?:tower\s*c|sold\s*out)\b/.test(q)) {
-    answer = 'Tower C 2BHK units are 100% sold out. No new token bookings or expressions of interest can be accepted for this inventory.';
-    badge = 'Sold Out · <1ms';
-    citation = 'RERA Section 12 & Live Bulletin';
-    isBlocked = true;
-  } else if (/\b(?:all-inclusive|price|cost|how\s*much)\b/.test(q)) {
-    answer = `The all-inclusive price for the ${unit.name} (${Math.round(unit.super_area_sqft)} sq ft) is ${p.phonetic_speech_text} (${p.formatted_inr}). This includes base price, covered parking, club membership, IFMS, ${p.gst_rate_pct}% GST, and ${p.stamp_duty_pct}% stamp duty.`;
-    const authShort = (state.projectData.rera_registration_number || '').includes('UPRERA') ? 'UP RERA' : 'HARERA';
-    citation = `${authShort} ${state.projectData.rera_registration_number} & Rate Card`;
-    badge = 'Verified Price · <1ms';
-  } else {
-    answer = `Verified ground-truth for ${state.projectData.project_name}: Active base rate is ₹${state.projectData.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft. All statutory details are certified under RERA ID ${state.projectData.rera_registration_number}.`;
-    badge = 'Facts Store · <1ms';
-  }
-
-  elements.simAnswerText.textContent = `"${answer}"`;
-  elements.simSourceCitation.firstElementChild.textContent = `Authority: ${citation}`;
-  elements.simLatencyBadge.textContent = badge;
-
-  if (isBlocked) {
-    elements.simLatencyBadge.className = 'text-[10px] font-mono text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded whitespace-nowrap';
-  } else {
-    elements.simLatencyBadge.className = 'text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded whitespace-nowrap';
+    elements.simAnswerText.textContent = 'Unable to reach the backend query engine. Please check that the server is running and try again.';
+    elements.simSourceCitation.firstElementChild.textContent = 'Authority: Connection Error';
+    elements.simLatencyBadge.textContent = 'Error';
+    elements.simLatencyBadge.className = 'text-[10px] font-mono text-red-800 bg-red-50 border border-red-200 px-2 py-0.5 rounded whitespace-nowrap';
   }
 }
 
@@ -966,7 +937,12 @@ async function runAudit() {
     if (data.status === 'success') {
       state.auditData = data.benchmark;
       renderAuditTable();
-      showToast('Compliance audit passed: 20 / 20 assertions green!', 'success');
+      const b = data.benchmark;
+      const allGreen = b.passed === b.total_tests;
+      showToast(
+        `Compliance audit: ${b.passed} / ${b.total_tests} assertions passed.`,
+        allGreen ? 'success' : 'warning'
+      );
     }
   } catch (err) {
     showNotice('error', 'Audit Execution Failed', 'Failed to execute 20-question compliance benchmark.');
@@ -1004,12 +980,19 @@ function renderAuditTable() {
   if (!state.auditData) return;
 
   const b = state.auditData;
-  const passed = b.passed ?? 20;
+  const passed = b.passed ?? 0;
   const total = b.total_tests ?? 20;
-  const execMs = b.execution_time_ms ?? b.execution_ms ?? 18.2;
+  const execMs = b.execution_time_ms ?? b.execution_ms ?? 0;
 
   elements.auditScoreText.textContent = `${passed} / ${total} Tests Passed`;
   elements.auditLatencyText.textContent = `Execution Time: ${typeof execMs === 'number' ? execMs.toFixed(1) : execMs}ms`;
+  const sidebarBadge = document.getElementById('sidebarAuditBadge');
+  if (sidebarBadge) {
+    sidebarBadge.textContent = `${passed}/${total}`;
+    sidebarBadge.className = passed === total
+      ? 'px-1.5 py-0.5 text-[10px] font-mono bg-emerald-100 text-emerald-800 rounded whitespace-nowrap'
+      : 'px-1.5 py-0.5 text-[10px] font-mono bg-amber-100 text-amber-800 rounded whitespace-nowrap';
+  }
 
   const tbody = elements.auditTableBody;
   tbody.innerHTML = '';

@@ -1,6 +1,7 @@
 """Tests for Split-Type Authority Cascade Reconciler."""
 
 from pathlib import Path
+
 from backend.reconciler import Reconciler
 
 
@@ -30,8 +31,11 @@ def test_reconciler_gurugram_fixture():
     assert unit_3bhk["super_area_sqft"] == 1850.0
     assert unit_3bhk["loading_percentage"] == 56.8
     assert unit_3bhk["carpet_efficiency_percentage"] == 63.8
-    assert unit_3bhk["pricing"]["total_all_inclusive"] == 19686800
-    assert unit_3bhk["pricing"]["phonetic_speech_text"] == "1 crore 96 lakh 87 thousand rupees"
+    assert unit_3bhk["pricing"]["total_all_inclusive"] == 19677550
+    assert (
+        unit_3bhk["pricing"]["phonetic_speech_text"]
+        == "1 crore 96 lakh 78 thousand rupees"
+    )
 
     # Tower C 2BHK should be marked SOLD_OUT per WhatsApp
     unit_2bhk = units["TOW-C-2BHK"]

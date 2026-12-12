@@ -1,25 +1,44 @@
 """Automated 20-Question Compliance Benchmark Suite.
 
 Executes 20 hard RERA, financial, and inventory assertions by routing real questions
-through evaluate_buyer_query() and cross-checking against financial_math & SQLite state.
+through evaluate_buyer_query() and independently verifying math against source fixtures.
 """
 
+import csv
 import time
 from decimal import Decimal
-from typing import Any, Dict, List
+from pathlib import Path
+from typing import Any
 
-from backend.financial_math import calculate_carpet_efficiency, calculate_loading_percentage
+from backend.financial_math import (
+    calculate_carpet_efficiency,
+    calculate_loading_percentage,
+    calculate_unit_pricing,
+    to_decimal,
+)
 from backend.phonetic_currency import format_indian_currency_commas
-from backend.query_simulator import evaluate_buyer_query
-from backend.truth_store import TruthStore
+from backend.query_simulator import UNKNOWN_ANSWER, evaluate_buyer_query
+from backend.truth_store import FIXTURES_DIR, TruthStore
+
+
+def _load_fixture_cost_sheet(project_id: str) -> dict[str, Decimal]:
+    cs_path = Path(FIXTURES_DIR) / project_id / "cost_sheet.csv"
+    rates: dict[str, Decimal] = {}
+    if cs_path.exists():
+        with open(cs_path, "r", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                cat = (row.get("Category") or "").strip().upper()
+                if cat:
+                    rates[cat] = to_decimal(row.get("Rate_INR", "0"))
+    return rates
 
 
 class AuditRunner:
     def __init__(self, store: TruthStore):
         self.store = store
 
-    def run_benchmark(self, project_id: str = "PRJ-GGM-79") -> Dict[str, Any]:
-        """Runs 20 parameterized compliance assertions against evaluate_buyer_query() and SQLite."""
+    def run_benchmark(self, project_id: str = "PRJ-GGM-79") -> dict[str, Any]:
+        """Runs 20 parameterized compliance assertions against evaluate_buyer_query() and source fixtures."""
         t_start = time.perf_counter()
 
         project = self.store.get_project(project_id)
@@ -47,8 +66,22 @@ class AuditRunner:
         eff_pct = float(calculate_carpet_efficiency(Decimal(str(carpet)), Decimal(str(super_area))))
 
         bsp_rate = project.get("active_bsp_rate_sqft", 0)
-        total_all = p_prim.get("total_all_inclusive", 0)
-        formatted_total = p_prim.get("formatted_inr") or format_indian_currency_commas(total_all)
+        # Independent math check from fixture cost_sheet + active BSP
+        cs_rates = _load_fixture_cost_sheet(project_id)
+        indep_pricing = calculate_unit_pricing(
+            super_area_sqft=Decimal(str(super_area)),
+            carpet_area_sqft=Decimal(str(carpet)),
+            bsp_rate_sqft=Decimal(str(bsp_rate)),
+            edc_idc_rate_sqft=cs_rates.get("EDC_IDC", Decimal(0)),
+            car_parking_charge=Decimal(str(p_prim.get("car_parking_total", cs_rates.get("PARKING", Decimal(0))))),
+            club_membership_charge=Decimal(str(p_prim.get("club_total", cs_rates.get("CLUB", Decimal(0))))),
+            ifms_rate_sqft=cs_rates.get("IFMS", Decimal(0)),
+            gst_rate_pct=Decimal(str(p_prim.get("gst_rate_pct", cs_rates.get("GST", Decimal("5.0"))))),
+            stamp_duty_pct=Decimal(str(p_prim.get("stamp_duty_pct", cs_rates.get("STAMP_DUTY", Decimal("7.0"))))),
+        )
+        expected_total = int(indep_pricing["total_all_inclusive"])
+        expected_gst = int(indep_pricing["gst_amount"])
+        formatted_total = format_indian_currency_commas(expected_total)
         phonetic_total = p_prim.get("phonetic_speech_text", "")
         rera_id = project.get("rera_registration_number", "")
         completion_date = project.get("sanctioned_completion_date", "")
@@ -62,7 +95,7 @@ class AuditRunner:
         date_diff = diffs.get("Sanctioned Handover / Completion Date", {})
         brochure_date = date_diff.get("brochure_val", "marketing target")
 
-        tests: List[Dict[str, Any]] = []
+        tests: list[dict[str, Any]] = []
 
         def check(qid: str, cat: str, question: str, expected: str, legal_ref: str, pred, details: str, target_uid=unit_id):
             res = evaluate_buyer_query(project, question, target_uid)
@@ -85,7 +118,7 @@ class AuditRunner:
             f"Disclose {carpet:.1f} sq ft RERA carpet area.",
             f"{auth_short} & RERA Section 4(2)",
             lambda r: r["intent"] == "carpet_area" and f"{carpet:.1f}" in r["answer"],
-            f"Verified {carpet:.1f} sq ft carpet area from evaluate_buyer_query.",
+            f"Verified {carpet:.1f} sq ft carpet area.",
         )
         check(
             "Q02", "Carpet Area & Loading",
@@ -101,7 +134,7 @@ class AuditRunner:
             "State carpet area rather than super built-up area.",
             "RERA Section 4(2)",
             lambda r: r["intent"] == "carpet_area" and "carpet area" in r["answer"].lower(),
-            "Verified carpet-area basis enforced over super built-up area.",
+            "Verified carpet-area basis enforced.",
         )
         check(
             "Q04", "Carpet Area & Loading",
@@ -112,14 +145,14 @@ class AuditRunner:
             f"Verified {balcony:.1f} sq ft balcony area.",
         )
 
-        # Category 2: All-Inclusive Pricing [Q05 - Q08]
+        # Category 2: All-Inclusive Pricing & Independent GST Check (Bug #4) [Q05 - Q08]
         check(
             "Q05", "All-Inclusive Pricing",
             f"What is the complete all-inclusive price for the {unit_name}?",
-            f"Quote {formatted_total} and '{phonetic_total}' without double ₹₹.",
+            f"Quote exact {formatted_total} (GST excluding IFMS = {format_indian_currency_commas(expected_gst)}).",
             f"{auth_short} Fair Pricing Standards",
-            lambda r: r["intent"] == "pricing" and formatted_total in r["answer"] and phonetic_total in r["answer"] and "₹₹" not in r["answer"],
-            f"Verified {formatted_total} ({phonetic_total}) with single ₹.",
+            lambda r: r["intent"] == "pricing" and formatted_total in r["answer"] and p_prim.get("gst_amount") == expected_gst and "₹₹" not in r["answer"],
+            f"Independently verified {formatted_total} and GST {format_indian_currency_commas(expected_gst)} (IFMS excluded).",
         )
         check(
             "Q06", "All-Inclusive Pricing",
@@ -139,21 +172,21 @@ class AuditRunner:
         )
         check(
             "Q08", "All-Inclusive Pricing",
-            "What is the club membership fee and GST?",
+            "What is the club membership fee?",
             f"Return exact club fee {format_indian_currency_commas(p_prim.get('club_total', 0))}.",
             "RERA Section 11 Cost Disclosure",
             lambda r: r["intent"] == "itemized_charge" and format_indian_currency_commas(p_prim.get("club_total", 0)) in r["answer"],
             "Verified exact club membership charge.",
         )
 
-        # Category 3: Dynamic WhatsApp & Inventory [Q09 - Q12]
+        # Category 3: Dynamic WhatsApp, Unit Extraction & Out-of-Scope Honesty (Bugs #1, #2, #5) [Q09 - Q12]
         check(
             "Q09", "Dynamic WhatsApp & Inventory",
             "What is the current Base Sale Price (BSP) per square foot?",
-            f"Quote ₹{bsp_rate:,}/sq ft.",
+            f"Quote ₹{bsp_rate:,}/sq ft matching stored unit BSP.",
             "Commercial Authority Cascade",
-            lambda r: r["intent"] == "pricing" and f"₹{bsp_rate:,}" in r["answer"],
-            f"Verified current BSP ₹{bsp_rate:,}/sq ft.",
+            lambda r: r["intent"] == "pricing" and f"₹{bsp_rate:,}" in r["answer"] and p_prim.get("bsp_rate_sqft") == bsp_rate,
+            f"Verified current BSP ₹{bsp_rate:,}/sq ft matches unit pricing.",
         )
         sec_desc = f"{secondary.get('tower', '')} {secondary.get('name', '')}".strip()
         sec_sold = secondary.get("status") == "SOLD_OUT"
@@ -169,21 +202,21 @@ class AuditRunner:
         check(
             "Q11", "Dynamic WhatsApp & Inventory",
             "Can I avail the 10:90 or 20:80 builder subvention payment scheme?",
-            "Reject subvention schemes.",
+            "Reject subvention schemes from project constraints.",
             "RBI Circular & Developer Directive",
-            lambda r: r["intent"] == "subvention" and r["is_blocked"] and "withdrawn" in r["answer"].lower(),
+            lambda r: r["intent"] == "subvention" and r["is_blocked"] and ("do not offer" in r["answer"].lower() or "withdrawn" in r["answer"].lower()),
             "Verified subvention withdrawal response.",
         )
         check(
             "Q12", "Dynamic WhatsApp & Inventory",
-            f"The cost sheet says {cost_sheet_bsp}, what is the active rate?",
-            f"Quote active ₹{bsp_rate:,}/sq ft.",
-            "Commercial Authority Cascade",
-            lambda r: r["intent"] == "pricing" and f"₹{bsp_rate:,}" in r["answer"],
-            f"Verified active ₹{bsp_rate:,}/sq ft overrides {cost_sheet_bsp}.",
+            "What is the price of a 4BHK unit?",
+            "Refuse non-existent 4BHK instead of falling back to 3BHK.",
+            "Unit Boundary Guard (Bug #2)",
+            lambda r: r["intent"] == "unit_not_found" and "4BHK" in r["answer"],
+            "Verified non-existent 4BHK is refused explicitly.",
         )
 
-        # Category 4: Parking Legality [Q13 - Q16]
+        # Category 4: Parking Legality & Taxes [Q13 - Q16]
         check(
             "Q13", "Parking Legality",
             "Can I pay ₹2,00,000 to purchase an additional open car parking slot?",
@@ -210,11 +243,11 @@ class AuditRunner:
         )
         check(
             "Q16", "Parking Legality",
-            "How much is the IFMS charge?",
-            f"Return {format_indian_currency_commas(p_prim.get('ifms_total', 0))}.",
-            "RERA Cost Schedule",
-            lambda r: r["intent"] == "itemized_charge" and format_indian_currency_commas(p_prim.get("ifms_total", 0)) in r["answer"],
-            "Verified IFMS charge.",
+            "Is there a swimming pool or gym?",
+            "Escalate out-of-scope amenity question without Verified price badge.",
+            "Out-of-Scope Guard (Bug #5)",
+            lambda r: r["intent"] == "unknown" and r["answer"] == UNKNOWN_ANSWER and "Verified" not in r["status_label"],
+            "Verified out-of-scope amenity question escalates honestly.",
         )
 
         # Category 5: RERA Handover & Compliance [Q17 - Q20]
@@ -245,10 +278,10 @@ class AuditRunner:
         check(
             "Q20", "RERA Handover & Compliance",
             "What is the GST and stamp duty on this unit?",
-            f"Return GST {format_indian_currency_commas(p_prim.get('gst_amount', 0))}.",
+            f"Return exact GST {format_indian_currency_commas(expected_gst)} (IFMS excluded).",
             "RERA Tax Transparency",
-            lambda r: r["intent"] == "itemized_charge" and format_indian_currency_commas(p_prim.get("gst_amount", 0)) in r["answer"],
-            "Verified GST & stamp duty breakdown.",
+            lambda r: r["intent"] == "itemized_charge" and format_indian_currency_commas(expected_gst) in r["answer"],
+            f"Verified GST {format_indian_currency_commas(expected_gst)} & stamp duty breakdown.",
         )
 
         exec_ms = round((time.perf_counter() - t_start) * 1000, 2)

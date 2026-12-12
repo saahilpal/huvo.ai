@@ -2,14 +2,13 @@
 
 import json
 import time
-import shutil
 from pathlib import Path
 from unittest.mock import MagicMock
+
 from backend.whatsapp_extractor import (
-    extract_whatsapp_regex,
     extract_whatsapp_delta,
+    extract_whatsapp_regex,
     get_cache_path,
-    CACHE_DIR
 )
 
 
@@ -31,7 +30,8 @@ def test_regex_extraction_gurugram():
     assert "withdrawn" in res["withdrawn_schemes"][0].lower()
 
 
-def test_cache_mechanism(tmp_path):
+def test_cache_mechanism(tmp_path, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     text = "BSP hiked to 9350/sqft for Tower B. Tower B 3BHK sold out. No subventions."
     # Run once
     res1 = extract_whatsapp_delta(text)
@@ -48,8 +48,8 @@ def test_cache_mechanism(tmp_path):
 
 
 def test_groq_llm_mocked(monkeypatch):
-    import json
     from unittest.mock import MagicMock
+
     import httpx
 
     # Set mock key
@@ -59,13 +59,21 @@ def test_groq_llm_mocked(monkeypatch):
         "choices": [
             {
                 "message": {
-                    "content": json.dumps({
-                        "bsp_rate": 8950,
-                        "sold_out_inventory": [{"tower": "Tower D", "typology": "3BHK", "status": "SOLD_OUT"}],
-                        "withdrawn_schemes": ["All festive discounts withdrawn"],
-                        "negative_rules": ["Do not promise open parking"],
-                        "broadcast_timestamp": "21/02/26, 10:00 AM"
-                    })
+                    "content": json.dumps(
+                        {
+                            "bsp_rate": 8950,
+                            "sold_out_inventory": [
+                                {
+                                    "tower": "Tower D",
+                                    "typology": "3BHK",
+                                    "status": "SOLD_OUT",
+                                }
+                            ],
+                            "withdrawn_schemes": ["All festive discounts withdrawn"],
+                            "negative_rules": ["Do not promise open parking"],
+                            "broadcast_timestamp": "21/02/26, 10:00 AM",
+                        }
+                    )
                 }
             }
         ]
@@ -81,6 +89,7 @@ def test_groq_llm_mocked(monkeypatch):
     monkeypatch.setattr(httpx, "Client", lambda **kwargs: mock_client)
 
     from backend.whatsapp_extractor import get_cache_path
+
     unique_text = f"Unique Groq test bulletin 8950 Tower D 3BHK sold out {time.time()}"
     cache_file = get_cache_path(unique_text)
     if cache_file.exists():
@@ -95,10 +104,13 @@ def test_groq_llm_mocked(monkeypatch):
 
 def test_groq_llm_timeout_fallback(monkeypatch):
     import httpx
+
     monkeypatch.setenv("GROQ_API_KEY", "gsk_mock_test_key_123")
 
     mock_client = MagicMock()
-    mock_client.__enter__.return_value.post.side_effect = httpx.TimeoutException("Connection timed out after 8.0s")
+    mock_client.__enter__.return_value.post.side_effect = httpx.TimeoutException(
+        "Connection timed out after 8.0s"
+    )
     monkeypatch.setattr(httpx, "Client", lambda **kwargs: mock_client)
 
     fallback_text = f"Fallback test timeout text {time.time()} 8700/sqft"

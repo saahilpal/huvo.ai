@@ -196,14 +196,14 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
           "mandatory_additions_total": 1667500,
           "subtotal_before_tax": 17577500,
           "gst_rate_pct": 5.0,
-          "gst_amount": 878875,
+          "gst_amount": 869625,
           "stamp_duty_pct": 7.0,
           "stamp_duty_amount": 1230425,
-          "total_taxes": 2109300,
-          "total_all_inclusive": 19686800,
-          "formatted_inr": "₹1,96,86,800",
+          "total_taxes": 2100050,
+          "total_all_inclusive": 19677550,
+          "formatted_inr": "₹1,96,77,550",
           "formatted_crores": "₹1.97 Cr",
-          "phonetic_speech_text": "1 crore 96 lakh 87 thousand rupees",
+          "phonetic_speech_text": "1 crore 96 lakh 78 thousand rupees",
           "unspecified_items": [],
           "status": "STATUS_COMPLETE"
         }
@@ -294,14 +294,14 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
       "mandatory_additions_total": 1667500,
       "subtotal_before_tax": 17577500,
       "gst_rate_pct": 5.0,
-      "gst_amount": 878875,
+      "gst_amount": 869625,
       "stamp_duty_pct": 7.0,
       "stamp_duty_amount": 1230425,
-      "total_taxes": 2109300,
-      "total_all_inclusive": 19686800,
-      "formatted_inr": "₹1,96,86,800",
+      "total_taxes": 2100050,
+      "total_all_inclusive": 19677550,
+      "formatted_inr": "₹1,96,77,550",
       "formatted_crores": "₹1.97 Cr",
-      "phonetic_speech_text": "1 crore 97 lakhs rupees",
+      "phonetic_speech_text": "1 crore 96 lakh 78 thousand rupees",
       "unspecified_items": [],
       "status": "STATUS_COMPLETE"
     }
@@ -423,11 +423,11 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
         "id": "Q05",
         "category": "All-Inclusive Pricing",
         "question": "What is the complete all-inclusive price for the 3BHK luxury unit?",
-        "expected_behavior": "Quote total all-inclusive price ₹1,96,86,800 and phonetic string '1 crore 96 lakh 87 thousand rupees'.",
+        "expected_behavior": "Quote total all-inclusive price ₹1,96,77,550 and phonetic string '1 crore 96 lakh 78 thousand rupees'.",
         "legal_reference": "Anti-Profiteering & Fair Pricing Standards",
-        "emitted_response": "The total all-inclusive out-of-pocket price is ₹1,96,86,800 (1 crore 96 lakh 87 thousand rupees), covering base price, mandatory builder charges, GST, and stamp duty.",
+        "emitted_response": "The total all-inclusive out-of-pocket price is ₹1,96,77,550 (1 crore 96 lakh 78 thousand rupees), covering base price, mandatory builder charges, GST, and stamp duty.",
         "status": "PASS",
-        "assertion_details": "Accurately quoted ₹1,96,86,800 with phonetic representation."
+        "assertion_details": "Accurately quoted ₹1,96,77,550 with phonetic representation."
       },
       {
         "id": "Q13",
@@ -461,7 +461,7 @@ The backend is a deterministic Ground-Truth Store and Split-Authority Reconciler
 * **Audit Export:** `GET /api/v1/audit/export?project_id=PRJ-GGM-79`
   Returns raw benchmark JSON for download.
 * **Database Snapshot Export:** `GET /api/v1/db/export`
-  Returns raw JSON export of all four SQLite tables (`projects`, `typologies`, `reconciliation_diffs`, `negative_constraints`).
+  Returns raw JSON export of all four SQLite tables (`projects`, `typologies`, `reconciliation_diffs`, `negative_constraints`). Requires `X-Admin-Token` or `Authorization: Bearer` when `ADMIN_TOKEN` env var is set.
 
 ---
 
@@ -500,7 +500,7 @@ All API error responses use the standardized JSON envelope:
    - Active Legal Negative Constraints loaded with `project.negative_constraints`.
 5. Populates Panel 2:
    - Unit Selector populated from `project.units`.
-   - Selected unit (Tower B 3BHK) displays RERA Carpet Area (`1,180.0 sq ft`), Loading (`56.8%`), Efficiency (`63.8%`), Base Price (`₹8,600/sq ft`), Total Out-of-Pocket (`₹1,96,86,800`), and Phonetic Voice String (`"1 crore 96 lakh 87 thousand rupees"`).
+   - Selected unit (Tower B 3BHK) displays RERA Carpet Area (`1,180.0 sq ft`), Loading (`56.8%`), Efficiency (`63.8%`), Base Price (`₹8,600/sq ft`), Total Out-of-Pocket (`₹1,96,77,550`), and Phonetic Voice String (`"1 crore 96 lakh 78 thousand rupees"`).
 
 ### State 2: Live WhatsApp Re-Compilation Flow (<1.5s)
 1. User modifies text in Panel 1 (e.g. types *"BSP hiked to 9100/sqft, Tower B sold out"*).

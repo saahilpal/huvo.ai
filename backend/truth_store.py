@@ -4,11 +4,11 @@ Guarantees sub-5ms indexed read SLA for telephony and API endpoints.
 Atomic ACID transactions for re-compilation.
 """
 
+import os
 import sqlite3
 import time
-import os
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Any
 
 from backend.reconciler import Reconciler
 
@@ -24,7 +24,7 @@ else:
 
 
 class TruthStore:
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         if db_path is None:
             self.db_path = Path(DEFAULT_DB_PATH)
         else:
@@ -125,7 +125,7 @@ class TruthStore:
                 CREATE INDEX IF NOT EXISTS idx_constraints_proj ON negative_constraints(project_id);
             """)
 
-    def save_reconciled_project(self, data: Dict[str, Any]):
+    def save_reconciled_project(self, data: dict[str, Any]):
         """Persists a complete reconciled project bundle inside an atomic transaction."""
         project_id = data["project_id"]
         now = time.time()
@@ -207,7 +207,7 @@ class TruthStore:
                     c.get("legal_reference", ""), 1 if c.get("active", True) else 0
                 ))
 
-    def reset_project(self, project_id: str) -> Dict[str, Any]:
+    def reset_project(self, project_id: str) -> dict[str, Any]:
         """Resets project to its original baseline fixtures on disk."""
         prj_dir = FIXTURES_DIR / project_id
         if not prj_dir.exists():
@@ -227,8 +227,13 @@ class TruthStore:
                 data = reconciler.reconcile()
                 self.save_reconciled_project(data)
 
-    def recompile_project(self, project_id: str, live_whatsapp_text: str) -> Dict[str, Any]:
-        """Recompiles project with updated live WhatsApp broadcast in <1.5s."""
+    def recompile_project(
+        self,
+        project_id: str,
+        live_whatsapp_text: str,
+        cost_sheet_overrides: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Recompiles project incrementally on top of current stored SQLite state."""
         import re
 
         prj_dir = FIXTURES_DIR / project_id
@@ -237,22 +242,36 @@ class TruthStore:
 
         existing = self.get_project(project_id)
         reconciler = Reconciler(prj_dir)
-        reconciled = reconciler.reconcile(live_whatsapp_text)
+        reconciled = reconciler.reconcile(
+            live_whatsapp_text,
+            base_state=existing,
+            cost_sheet_overrides=cost_sheet_overrides,
+        )
 
         if existing and not reconciled.get("invalid_bsp_rate"):
-            # Detect explicit inventory reopening (e.g. "Tower C 2BHK units open for booking")
             lifted_freeze = False
+            lift_tokens_list: list[list[str]] = []
+            for ru in reconciled.get("reopened_inventory", []):
+                toks = []
+                if ru.get("tower"):
+                    toks.append(str(ru["tower"]).upper())
+                if ru.get("typology"):
+                    toks.append(str(ru["typology"]).upper().replace(" ", ""))
+                if toks:
+                    lift_tokens_list.append(toks)
+
             lift_match = re.search(
                 r"(?:tower\s+([A-Za-z0-9]+))?[^\.\n]*?([1-5]\s*bhk)?[^\.\n]*?(?:open\s+for\s+booking|available\s+for\s+booking|reopened)",
                 live_whatsapp_text,
                 re.IGNORECASE,
             )
-            lift_tokens = []
             if lift_match:
+                toks = []
                 if lift_match.group(1):
-                    lift_tokens.append(f"TOWER {lift_match.group(1).upper()}")
+                    toks.append(f"TOWER {lift_match.group(1).upper()}")
                 if lift_match.group(2):
-                    lift_tokens.append(lift_match.group(2).upper().replace(" ", ""))
+                    toks.append(lift_match.group(2).upper().replace(" ", ""))
+                lift_tokens_list.append(toks)
 
             existing_constraints = existing.get("negative_constraints", [])
             merged_constraints = list(reconciled.get("negative_constraints", []))
@@ -261,8 +280,8 @@ class TruthStore:
             for c in existing_constraints:
                 ctype = c.get("constraint_type", "")
                 rtext = c.get("rule_text", "")
-                if ctype == "INVENTORY_FREEZE" and lift_match:
-                    if not lift_tokens or all(tok in rtext.upper() for tok in lift_tokens):
+                if ctype == "INVENTORY_FREEZE" and lift_tokens_list:
+                    if any(not toks or all(tok in rtext.upper() for tok in toks) for toks in lift_tokens_list):
                         lifted_freeze = True
                         continue
                 if ctype in ("INVENTORY_FREEZE", "COMMERCIAL_WITHDRAWAL", "STATUTORY_OVERRIDE_BLOCKED"):
@@ -280,7 +299,8 @@ class TruthStore:
             if lifted_freeze:
                 reconciled["changes_detected"] = True
 
-            # Sync unit SOLD_OUT status with active INVENTORY_FREEZE constraints
+            # Preserve prior SOLD_OUT statuses unless reopened
+            prior_status_by_id = {u["unit_id"]: u.get("status", "AVAILABLE") for u in existing.get("units", [])}
             active_freezes = [
                 c["rule_text"].upper()
                 for c in merged_constraints
@@ -289,6 +309,15 @@ class TruthStore:
             for u in reconciled.get("units", []):
                 udesc = f"{u.get('tower', '')} {u.get('name', '')}".upper()
                 uid = u.get("unit_id", "").upper()
+                is_reopened = any(
+                    toks and all(tok in udesc or tok in uid for tok in toks)
+                    for toks in lift_tokens_list
+                )
+                if is_reopened:
+                    u["status"] = "AVAILABLE"
+                    continue
+                if u.get("status") != "SOLD_OUT" and prior_status_by_id.get(u["unit_id"]) == "SOLD_OUT":
+                    u["status"] = "SOLD_OUT"
                 if any(
                     all(tok in udesc or tok in uid for tok in re.findall(r"TOWER\s+[A-Z0-9]+|[1-5]BHK", ftext))
                     for ftext in active_freezes
@@ -296,18 +325,25 @@ class TruthStore:
                 ):
                     u["status"] = "SOLD_OUT"
 
-        # Only persist to SQLite if valid changes occurred or statutory block was recorded
-        if (reconciled.get("changes_detected") or reconciled.get("statutory_override_blocked")) and not reconciled.get("invalid_bsp_rate"):
+        if cost_sheet_overrides:
+            reconciled["changes_detected"] = True
+
+        # Only persist to SQLite if valid changes occurred or statutory block was recorded (never on needs_review)
+        if (
+            (reconciled.get("changes_detected") or reconciled.get("statutory_override_blocked"))
+            and not reconciled.get("invalid_bsp_rate")
+            and not reconciled.get("needs_review")
+        ):
             self.save_reconciled_project(reconciled)
         return reconciled
 
-    def get_projects(self) -> List[Dict[str, Any]]:
+    def get_projects(self) -> list[dict[str, Any]]:
         """Returns list of all registered projects."""
         with self.get_connection() as conn:
             rows = conn.execute("SELECT project_id, project_name, rera_registration_number, location, active_bsp_rate_sqft, updated_at FROM projects ORDER BY project_id").fetchall()
             return [dict(r) for r in rows]
 
-    def get_project(self, project_id: str) -> Optional[Dict[str, Any]]:
+    def get_project(self, project_id: str) -> dict[str, Any] | None:
         """Returns full project metadata, diffs, and negative constraints."""
         with self.get_connection() as conn:
             p_row = conn.execute("SELECT * FROM projects WHERE project_id = ?", (project_id,)).fetchone()
@@ -340,12 +376,12 @@ class TruthStore:
             res["units"] = units
             return res
 
-    def get_units(self, project_id: str) -> List[Dict[str, Any]]:
+    def get_units(self, project_id: str) -> list[dict[str, Any]]:
         """Returns typologies for a project."""
         p = self.get_project(project_id)
         return p.get("units", []) if p else []
 
-    def get_unit_pricing(self, project_id: str, unit_id: str) -> Optional[Dict[str, Any]]:
+    def get_unit_pricing(self, project_id: str, unit_id: str) -> dict[str, Any] | None:
         """Sub-5ms direct indexed lookup of unit pricing breakdown and speech text."""
         with self.get_connection() as conn:
             row = conn.execute("SELECT * FROM typologies WHERE project_id = ? AND unit_id = ?", (project_id, unit_id)).fetchone()
@@ -365,7 +401,7 @@ class TruthStore:
             ud["pricing"] = pricing
             return ud
 
-    def export_db_snapshot(self) -> Dict[str, Any]:
+    def export_db_snapshot(self) -> dict[str, Any]:
         """Exports complete facts.db contents as structured JSON."""
         with self.get_connection() as conn:
             projects = [dict(r) for r in conn.execute("SELECT * FROM projects").fetchall()]

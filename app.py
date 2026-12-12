@@ -4,49 +4,67 @@ Delivers sub-5ms deterministic pricing lookups, live WhatsApp re-compilation in 
 and a 20-question automated RERA compliance benchmark in <50ms.
 """
 
+import logging
 import os
-from pathlib import Path
+import re
+import tempfile
 from contextlib import asynccontextmanager
-from typing import Optional
-from pydantic import BaseModel, Field
-from fastapi import FastAPI, HTTPException, Request, Query, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
-from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 
+from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+logger = logging.getLogger("huvo_app")
 ROOT_DIR = Path(__file__).resolve().parent
 
-# Lightweight .env loader without third-party dependencies
+
 def _load_env_file():
-    for fname in [".env"]:
-        env_file = ROOT_DIR / fname
-        if env_file.exists():
-            try:
-                for line in env_file.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if line and not line.startswith("#") and "=" in line:
-                        k, v = line.split("=", 1)
-                        k = k.strip()
-                        v = v.strip().strip("'\"")
-                        if k and k not in os.environ:
-                            os.environ[k] = v
-            except Exception:
-                pass
+    env_file = ROOT_DIR / ".env"
+    if env_file.exists():
+        try:
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip("'\"")
+                    if k and k not in os.environ:
+                        os.environ[k] = v
+        except Exception:
+            pass
+
 
 _load_env_file()
 
-from backend.truth_store import TruthStore
 from backend.audit_runner import AuditRunner
-from backend.file_parser import parse_uploaded_file, FileParseError
+from backend.file_parser import FileParseError, parse_uploaded_file
 from backend.query_simulator import evaluate_buyer_query
+from backend.truth_store import TruthStore
 
 store = TruthStore()
 audit_runner = AuditRunner(store)
+_session_stores: dict[str, TruthStore] = {}
+SESSION_DIR = Path(tempfile.gettempdir()) / "huvo_sessions"
+
+
+def _get_session_store(request: Request) -> TruthStore:
+    raw_sid = request.headers.get("x-session-id") or request.cookies.get("huvo_session_id")
+    if not raw_sid:
+        return store
+    sid = re.sub(r"[^a-zA-Z0-9_-]", "", raw_sid)[:64]
+    if not sid:
+        return store
+    if sid not in _session_stores:
+        SESSION_DIR.mkdir(parents=True, exist_ok=True)
+        _session_stores[sid] = TruthStore(db_path=SESSION_DIR / f"{sid}.db")
+    return _session_stores[sid]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Pre-seed golden collateral into SQLite on boot
     store.seed_all_fixtures()
     yield
 
@@ -55,16 +73,18 @@ app = FastAPI(
     title="Huvo AI Factual Accuracy Engine",
     description="Deterministic Ground-Truth Store & Authority Reconciler for Real Estate Voice Agents",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
-# Enable CORS for local console and cloud deployment
+_default_origins = "http://localhost:8000,http://127.0.0.1:8000,https://huvoai.vercel.app"
+_allowed_origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", _default_origins).split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Session-ID", "X-Admin-Token", "Authorization", "X-Filename"],
 )
 
 frontend_dir = os.path.join(os.path.dirname(__file__), "frontend")
@@ -80,11 +100,10 @@ def serve_frontend_index():
         return FileResponse(index_file)
     return JSONResponse(
         status_code=status.HTTP_404_NOT_FOUND,
-        content={"status": "error", "message": "Frontend index.html not found"}
+        content={"status": "error", "message": "Frontend index.html not found"},
     )
 
 
-# Standard Error Envelope Handler
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     detail = exc.detail
@@ -96,37 +115,38 @@ async def http_exception_handler(request: Request, exc: HTTPException):
             "status": "error",
             "error_code": f"ERR_{exc.status_code}",
             "message": str(detail),
-            "actionable_remedy": "Check request parameters and verify that the resource exists."
-        }
+            "actionable_remedy": "Check request parameters and verify that the resource exists.",
+        },
     )
 
 
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s", request.url.path)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "status": "error",
             "error_code": "ERR_INTERNAL_SERVER_ERROR",
-            "message": str(exc),
-            "actionable_remedy": "Review server logs or report the issue to systems engineering."
-        }
+            "message": "An internal server error occurred.",
+            "actionable_remedy": "Review server logs or report the issue to systems engineering.",
+        },
     )
 
 
 class RecompileRequest(BaseModel):
-    whatsapp_text: Optional[str] = Field(None, description="Raw text of the price & inventory bulletin")
-    bulletin_text: Optional[str] = Field(None, description="Alias for price & inventory update text")
-    update_text: Optional[str] = Field(None, description="Alias for price & inventory update text")
+    whatsapp_text: str | None = Field(None, description="Raw text of the price & inventory bulletin")
+    bulletin_text: str | None = Field(None, description="Alias for price & inventory update text")
+    update_text: str | None = Field(None, description="Alias for price & inventory update text")
 
 
 class QueryRequest(BaseModel):
-    question: str = Field(..., description="Buyer question to simulate against facts.db")
-    unit_id: Optional[str] = Field(None, description="Optional unit ID to target")
+    question: str = Field(..., max_length=500, description="Buyer question to simulate against facts.db")
+    unit_id: str | None = Field(None, description="Optional unit ID to target")
 
 
 class AuditRequest(BaseModel):
-    project_id: Optional[str] = Field("PRJ-GGM-79", description="Target project ID for audit")
+    project_id: str | None = Field("PRJ-GGM-79", description="Target project ID for audit")
 
 
 @app.get("/health")
@@ -135,16 +155,16 @@ def health_check():
 
 
 @app.get("/api/v1/projects")
-def list_projects():
+def list_projects(request: Request):
     """Lists all registered projects with active rates and metadata."""
-    projects = store.get_projects()
+    projects = _get_session_store(request).get_projects()
     return {"status": "success", "count": len(projects), "projects": projects}
 
 
 @app.get("/api/v1/projects/{project_id}")
-def get_project(project_id: str):
+def get_project(project_id: str, request: Request):
     """Returns reconciled project metadata, split-authority diffs, and negative constraints."""
-    project = store.get_project(project_id)
+    project = _get_session_store(request).get_project(project_id)
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -152,16 +172,16 @@ def get_project(project_id: str):
                 "status": "error",
                 "error_code": "ERR_PROJECT_NOT_FOUND",
                 "message": f"Project '{project_id}' was not found in the ground-truth store.",
-                "actionable_remedy": "Select an available project such as PRJ-GGM-79 or PRJ-NOI-150."
-            }
+                "actionable_remedy": "Select an available project such as PRJ-GGM-79 or PRJ-NOI-150.",
+            },
         )
     return {"status": "success", "project": project}
 
 
 @app.get("/api/v1/projects/{project_id}/units")
-def list_units(project_id: str):
+def list_units(project_id: str, request: Request):
     """Lists all unit typologies and current pricing for a project."""
-    units = store.get_units(project_id)
+    units = _get_session_store(request).get_units(project_id)
     if not units:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -169,17 +189,17 @@ def list_units(project_id: str):
                 "status": "error",
                 "error_code": "ERR_UNITS_NOT_FOUND",
                 "message": f"No unit typologies found for project '{project_id}'.",
-                "actionable_remedy": "Ensure the project exists and has been compiled with valid RERA data."
-            }
+                "actionable_remedy": "Ensure the project exists and has been compiled with valid RERA data.",
+            },
         )
     return {"status": "success", "count": len(units), "units": units}
 
 
 @app.get("/api/v1/projects/{project_id}/units/{unit_id}/pricing")
 @app.get("/api/v1/projects/{project_id}/unit-pricing/{unit_id}")
-def get_unit_pricing(project_id: str, unit_id: str):
+def get_unit_pricing(project_id: str, unit_id: str, request: Request):
     """Sub-5ms deterministic lookup of unit pricing breakdown and phonetic voice speech text."""
-    unit = store.get_unit_pricing(project_id, unit_id)
+    unit = _get_session_store(request).get_unit_pricing(project_id, unit_id)
     if not unit:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -187,8 +207,8 @@ def get_unit_pricing(project_id: str, unit_id: str):
                 "status": "error",
                 "error_code": "ERR_TYPOLOGY_NOT_FOUND",
                 "message": f"Typology '{unit_id}' not found in project '{project_id}'.",
-                "actionable_remedy": f"Query GET /api/v1/projects/{project_id}/units to view available unit IDs."
-            }
+                "actionable_remedy": f"Query GET /api/v1/projects/{project_id}/units to view available unit IDs.",
+            },
         )
     return {"status": "success", "unit": unit}
 
@@ -196,12 +216,13 @@ def get_unit_pricing(project_id: str, unit_id: str):
 @app.post("/api/v1/projects/{project_id}/recompile")
 @app.post("/api/v1/recompile")
 def recompile_project(
-    project_id: Optional[str] = "PRJ-GGM-79",
-    payload: RecompileRequest = None
+    request: Request,
+    project_id: str | None = "PRJ-GGM-79",
+    payload: RecompileRequest | None = None,
 ):
     """Recompiles canonical facts with updated live price & inventory bulletin in <1.5s."""
-    # 1. Project existence check
-    project = store.get_project(project_id)
+    session_store = _get_session_store(request)
+    project = session_store.get_project(project_id or "PRJ-GGM-79")
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -209,16 +230,14 @@ def recompile_project(
                 "status": "error",
                 "error_code": "ERR_PROJECT_NOT_FOUND",
                 "message": f"Project '{project_id}' was not found in the ground-truth store.",
-                "actionable_remedy": "Select an available project such as PRJ-GGM-79 or PRJ-NOI-150."
-            }
+                "actionable_remedy": "Select an available project such as PRJ-GGM-79 or PRJ-NOI-150.",
+            },
         )
 
-    # 2. Extract and check raw text
     raw_text = ""
     if payload:
         raw_text = (payload.whatsapp_text or payload.bulletin_text or payload.update_text or "").strip()
 
-    # Rule 1: Empty / whitespace-only update check
     if not raw_text:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -226,11 +245,10 @@ def recompile_project(
                 "status": "error",
                 "error_code": "ERR_EMPTY_UPDATE",
                 "message": "Enter a price or inventory update before applying.",
-                "actionable_remedy": "Enter a non-empty rate revision or inventory notice."
-            }
+                "actionable_remedy": "Enter a non-empty rate revision or inventory notice.",
+            },
         )
 
-    # Rule 2: Oversized input / paste bomb check (capped at 2,000 characters)
     if len(raw_text) > 2000:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -238,14 +256,13 @@ def recompile_project(
                 "status": "error",
                 "error_code": "ERR_PAYLOAD_TOO_LARGE",
                 "message": f"Update text ({len(raw_text)} characters) exceeds maximum limit of 2,000 characters.",
-                "actionable_remedy": "Shorten the bulletin text to under 2,000 characters."
-            }
+                "actionable_remedy": "Shorten the bulletin text to under 2,000 characters.",
+            },
         )
 
     try:
-        updated = store.recompile_project(project_id, raw_text)
+        updated = session_store.recompile_project(project_id or "PRJ-GGM-79", raw_text)
 
-        # Rule 3: Absurd or negative rates check (e.g. < ₹1,000 or > ₹2,00,000)
         if updated.get("invalid_bsp_rate") is not None:
             invalid_rate = updated["invalid_bsp_rate"]
             raise HTTPException(
@@ -254,11 +271,24 @@ def recompile_project(
                     "status": "error",
                     "error_code": "ERR_INVALID_PRICE_RANGE",
                     "message": f"Rate ₹{invalid_rate:,}/sq ft is outside valid real estate range (₹1,000 to ₹2,00,000/sq ft).",
-                    "actionable_remedy": "Check the price per sq ft for typos before applying."
-                }
+                    "actionable_remedy": "Check the price per sq ft for typos before applying.",
+                },
             )
 
-        # Rule 5: Gibberish / unrelated text (no recognized price, scheme, or inventory change)
+        if updated.get("needs_review"):
+            return {
+                "status": "needs_review",
+                "notice_code": "NEEDS_REVIEW",
+                "message": "Update wording is ambiguous and requires human review. Existing facts remain unchanged.",
+                "project_id": project_id,
+                "active_bsp_rate_sqft": project["active_bsp_rate_sqft"],
+                "extractor_used": updated.get("extractor_used", "regex_fallback"),
+                "extraction_ms": updated.get("extraction_ms", 0.0),
+                "reconciliation_diffs": project.get("reconciliation_diffs", []),
+                "negative_constraints": project.get("negative_constraints", []),
+                "units": project.get("units", []),
+            }
+
         if not updated.get("changes_detected") and not updated.get("statutory_override_blocked"):
             return {
                 "status": "no_change",
@@ -270,10 +300,9 @@ def recompile_project(
                 "extraction_ms": updated.get("extraction_ms", 0.0),
                 "reconciliation_diffs": project.get("reconciliation_diffs", []),
                 "negative_constraints": project.get("negative_constraints", []),
-                "units": project.get("units", [])
+                "units": project.get("units", []),
             }
 
-        # Rule 4: Statutory override attempt check
         if updated.get("statutory_override_blocked"):
             return {
                 "status": "warning",
@@ -287,10 +316,9 @@ def recompile_project(
                 "extraction_ms": updated.get("extraction_ms", 0.0),
                 "reconciliation_diffs": updated["reconciliation_diffs"],
                 "negative_constraints": updated["negative_constraints"],
-                "units": updated["units"]
+                "units": updated["units"],
             }
 
-        # Standard successful update
         return {
             "status": "success",
             "message": f"Successfully recompiled project '{project_id}' with live price & inventory update.",
@@ -300,7 +328,7 @@ def recompile_project(
             "extraction_ms": updated.get("extraction_ms", 0.0),
             "reconciliation_diffs": updated["reconciliation_diffs"],
             "negative_constraints": updated["negative_constraints"],
-            "units": updated["units"]
+            "units": updated["units"],
         }
     except HTTPException:
         raise
@@ -311,26 +339,28 @@ def recompile_project(
                 "status": "error",
                 "error_code": "ERR_PROJECT_NOT_FOUND",
                 "message": str(e),
-                "actionable_remedy": "Select an existing project ID."
-            }
+                "actionable_remedy": "Select an existing project ID.",
+            },
         )
-    except Exception as e:
+    except Exception:
+        logger.exception("Recompilation failed for project %s", project_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={
                 "status": "error",
                 "error_code": "ERR_RECOMPILATION_FAILED",
-                "message": f"Re-compilation failed: {str(e)}",
-                "actionable_remedy": "Check text formatting or review server logs."
-            }
+                "message": "Re-compilation failed due to an internal error.",
+                "actionable_remedy": "Check text formatting or review server logs.",
+            },
         )
 
 
 @app.post("/api/v1/projects/{project_id}/query")
 @app.post("/api/v1/query")
 def simulate_query(
-    project_id: Optional[str] = "PRJ-GGM-79",
-    payload: Optional[QueryRequest] = None
+    request: Request,
+    project_id: str | None = "PRJ-GGM-79",
+    payload: QueryRequest | None = None,
 ):
     """Evaluates a buyer question against canonical project facts."""
     if not payload or not payload.question.strip():
@@ -340,10 +370,10 @@ def simulate_query(
                 "status": "error",
                 "error_code": "ERR_EMPTY_QUERY",
                 "message": "Buyer question cannot be empty.",
-                "actionable_remedy": "Provide a question string to test against facts.db."
-            }
+                "actionable_remedy": "Provide a question string to test against facts.db.",
+            },
         )
-    project = store.get_project(project_id)
+    project = _get_session_store(request).get_project(project_id or "PRJ-GGM-79")
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -351,8 +381,8 @@ def simulate_query(
                 "status": "error",
                 "error_code": "ERR_PROJECT_NOT_FOUND",
                 "message": f"Project '{project_id}' was not found in the ground-truth store.",
-                "actionable_remedy": "Select an available project."
-            }
+                "actionable_remedy": "Select an available project.",
+            },
         )
     return evaluate_buyer_query(project, payload.question, payload.unit_id)
 
@@ -362,10 +392,11 @@ def simulate_query(
 async def upload_collateral_file(
     project_id: str,
     request: Request,
-    filename: Optional[str] = Query(None)
+    filename: str | None = Query(None),
 ):
     """Safe in-memory parser for builder collateral (.pdf, .csv, .txt)."""
-    project = store.get_project(project_id)
+    session_store = _get_session_store(request)
+    project = session_store.get_project(project_id)
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -373,16 +404,20 @@ async def upload_collateral_file(
                 "status": "error",
                 "error_code": "ERR_PROJECT_NOT_FOUND",
                 "message": f"Project '{project_id}' was not found in the ground-truth store.",
-                "actionable_remedy": "Select an available project."
-            }
+                "actionable_remedy": "Select an available project.",
+            },
         )
 
     resolved_filename = filename or request.headers.get("x-filename", "upload.txt")
     body = await request.body()
 
     try:
-        parsed = parse_uploaded_file(resolved_filename, body)
-        updated_project = store.recompile_project(project_id, parsed["raw_text"])
+        parsed = parse_uploaded_file(resolved_filename, body, project_data=project)
+        updated_project = session_store.recompile_project(
+            project_id,
+            parsed["raw_text"],
+            cost_sheet_overrides=parsed.get("cost_sheet_overrides") or None,
+        )
         return {
             "status": "success",
             "message": f"Successfully parsed '{resolved_filename}' and reconciled facts.",
@@ -390,12 +425,12 @@ async def upload_collateral_file(
                 "filename": parsed["filename"],
                 "file_type": parsed["file_type"],
                 "size_bytes": parsed["size_bytes"],
-                "extractor_used": parsed["extractor_used"]
+                "extractor_used": parsed["extractor_used"],
             },
             "extracted_fields": parsed["extracted_fields"],
             "accepted_changes": parsed["accepted_changes"],
             "blocked_changes": parsed["blocked_changes"],
-            "project": updated_project
+            "project": updated_project,
         }
     except FileParseError as e:
         raise HTTPException(
@@ -404,20 +439,20 @@ async def upload_collateral_file(
                 "status": "error",
                 "error_code": e.error_code,
                 "message": e.message,
-                "actionable_remedy": "Upload a digital PDF, CSV, or plain text file under 2 MB."
-            }
+                "actionable_remedy": "Upload a digital PDF, CSV, or plain text file under 2 MB.",
+            },
         )
 
 
 @app.post("/api/v1/projects/{project_id}/reset")
-def reset_project_fixtures(project_id: str):
+def reset_project_fixtures(project_id: str, request: Request):
     """Resets project to baseline fixtures in SQLite."""
     try:
-        restored = store.reset_project(project_id)
+        restored = _get_session_store(request).reset_project(project_id)
         return {
             "status": "success",
             "message": f"Project '{project_id}' reset to baseline canonical fixtures.",
-            "project": restored
+            "project": restored,
         }
     except FileNotFoundError as e:
         raise HTTPException(
@@ -426,8 +461,8 @@ def reset_project_fixtures(project_id: str):
                 "status": "error",
                 "error_code": "ERR_PROJECT_NOT_FOUND",
                 "message": str(e),
-                "actionable_remedy": "Select an existing project ID."
-            }
+                "actionable_remedy": "Select an existing project ID.",
+            },
         )
 
 
@@ -443,30 +478,46 @@ def download_sample_file(filename: str):
                 "status": "error",
                 "error_code": "ERR_SAMPLE_NOT_FOUND",
                 "message": f"Sample file '{filename}' was not found.",
-                "actionable_remedy": "Request 'sample_brochure.pdf' or 'sample_cost_sheet.csv'."
-            }
+                "actionable_remedy": "Request 'sample_brochure.pdf' or 'sample_cost_sheet.csv'.",
+            },
         )
     media_type = "application/pdf" if filename.endswith(".pdf") else "text/csv"
     return FileResponse(file_path, media_type=media_type, filename=filename)
 
 
 @app.post("/api/v1/audit/run")
-def run_audit(payload: Optional[AuditRequest] = None, project_id: Optional[str] = Query(None)):
+def run_audit(request: Request, payload: AuditRequest | None = None, project_id: str | None = Query(None)):
     """Executes the 20-question compliance benchmark in <50ms and returns structured results."""
     target_project_id = (payload.project_id if payload and payload.project_id else None) or project_id or "PRJ-GGM-79"
-    results = audit_runner.run_benchmark(target_project_id)
+    results = AuditRunner(_get_session_store(request)).run_benchmark(target_project_id)
     return {"status": "success", "benchmark": results}
 
 
 @app.get("/api/v1/audit/export")
-def export_audit(project_id: str = "PRJ-GGM-79"):
+def export_audit(request: Request, project_id: str = "PRJ-GGM-79"):
     """Exports audit benchmark results as JSON."""
-    results = audit_runner.run_benchmark(project_id)
+    results = AuditRunner(_get_session_store(request)).run_benchmark(project_id)
     return results
 
 
 @app.get("/api/v1/db/export")
-def export_database():
-    """Exports full SQLite facts.db snapshot as JSON."""
-    snapshot = store.export_db_snapshot()
+def export_database(request: Request):
+    """Exports full SQLite facts.db snapshot as JSON (requires ADMIN_TOKEN when configured)."""
+    admin_token = os.environ.get("ADMIN_TOKEN", "").strip()
+    if admin_token:
+        provided = request.headers.get("x-admin-token") or ""
+        auth_hdr = request.headers.get("authorization") or ""
+        if auth_hdr.lower().startswith("bearer "):
+            provided = auth_hdr[7:].strip()
+        if provided != admin_token:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "status": "error",
+                    "error_code": "ERR_FORBIDDEN",
+                    "message": "Valid ADMIN_TOKEN is required to export the database.",
+                    "actionable_remedy": "Provide X-Admin-Token or Authorization: Bearer <token>.",
+                },
+            )
+    snapshot = _get_session_store(request).export_db_snapshot()
     return snapshot

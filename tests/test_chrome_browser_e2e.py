@@ -14,26 +14,26 @@ Tests:
 9. Step 3 Compliance Check (20-Question Automated RERA Benchmark execution & JSON Export)
 """
 
-import sys
 import os
-import time
+import sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright, expect
 
-TARGET_URL = os.environ.get("TARGET_URL", "https://huvoai.vercel.app")
-CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-SCREENSHOTS_DIR = Path("/Users/nitrousoxide/Code/huvo.ai/screenshots")
+from playwright.sync_api import expect, sync_playwright
+
+TARGET_URL = os.environ.get("TARGET_URL", "http://127.0.0.1:8000")
+ROOT_DIR = Path(__file__).resolve().parent.parent
+SCREENSHOTS_DIR = ROOT_DIR / "screenshots"
 SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-SAMPLES_DIR = Path("/Users/nitrousoxide/Code/huvo.ai/data/samples")
+SAMPLES_DIR = ROOT_DIR / "data" / "samples"
 SAMPLE_PDF = SAMPLES_DIR / "sample_brochure.pdf"
 SAMPLE_CSV = SAMPLES_DIR / "sample_cost_sheet.csv"
 
 def run_chrome_e2e_tests():
-    print(f"==================================================================")
-    print(f" Starting Chrome Browser E2E Tests on {TARGET_URL}")
-    print(f" Browser: Google Chrome ({CHROME_PATH})")
-    print(f"==================================================================")
+    print("==================================================================")
+    print(f" Starting Browser E2E Tests on {TARGET_URL}")
+    print(" Browser: Playwright Bundled Chromium")
+    print("==================================================================")
 
     results = []
 
@@ -45,7 +45,6 @@ def run_chrome_e2e_tests():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
-            executable_path=CHROME_PATH,
             headless=True,
             args=["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,900"]
         )
