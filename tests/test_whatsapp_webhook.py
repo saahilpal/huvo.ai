@@ -1,0 +1,374 @@
+"""Comprehensive isolated tests for $0-cost deterministic WhatsApp webhook."""
+
+import base64
+import hashlib
+import hmac
+import json
+import time
+import urllib.parse
+
+import pytest
+from app import app
+from backend.truth_store import TruthStore
+from backend.whatsapp_webhook import (
+    _get_db_conn,
+    ensure_webhook_schema,
+    set_store_getter,
+)
+from fastapi.testclient import TestClient
+
+RAW_SECRET = "super-secret-webhook-key-123"
+WHSEC_SECRET = "whsec_" + base64.b64encode(RAW_SECRET.encode()).decode()
+ALT_RAW_SECRET = "rotated-secret-key-456"
+ALT_WHSEC = "whsec_" + base64.b64encode(ALT_RAW_SECRET.encode()).decode()
+
+
+@pytest.fixture()
+def webhook_client(tmp_path, monkeypatch):
+    db_path = tmp_path / "webhook_facts.db"
+    test_store = TruthStore(db_path=db_path)
+    test_store.seed_all_fixtures()
+    ensure_webhook_schema(db_path)
+    set_store_getter(lambda: test_store)
+    monkeypatch.setenv("HUVO_WEBHOOK_SECRETS", f"{WHSEC_SECRET},{RAW_SECRET}")
+    monkeypatch.setenv("HUVO_META_VERIFY_TOKEN", "meta-verify-tok")
+    monkeypatch.setenv(
+        "HUVO_WEBHOOK_PUBLIC_URL", "https://huvoai.vercel.app/api/v1/webhooks/whatsapp"
+    )
+    yield TestClient(app), test_store
+    from app import store as orig_store
+
+    set_store_getter(lambda: orig_store)
+
+
+def _sign_standard(wh_id: str, ts: int, body: bytes, secret_b64_or_whsec: str) -> str:
+    sec = secret_b64_or_whsec.removeprefix("whsec_")
+    key = base64.b64decode(sec)
+    signed = f"{wh_id}.{ts}.{body.decode('utf-8')}".encode()
+    sig = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode(
+        "ascii"
+    )
+    return f"v1,{sig}"
+
+
+def _sign_meta(body: bytes, secret: str) -> str:
+    return (
+        "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    )
+
+
+def _sign_twilio(url: str, params: dict, secret: str) -> str:
+    data_str = url + "".join(f"{k}{params[k]}" for k in sorted(params.keys()))
+    return base64.b64encode(
+        hmac.new(
+            secret.encode("utf-8"), data_str.encode("utf-8"), hashlib.sha1
+        ).digest()
+    ).decode("ascii")
+
+
+def _post_std(
+    client: TestClient,
+    sender: str,
+    text: str,
+    msg_id: str,
+    ts: int | None = None,
+    secret: str = WHSEC_SECRET,
+):
+    ts = ts if ts is not None else int(time.time())
+    body = json.dumps({"sender": sender, "text": text, "message_id": msg_id}).encode(
+        "utf-8"
+    )
+    sig = _sign_standard(msg_id, ts, body, secret)
+    return client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=body,
+        headers={
+            "Content-Type": "application/json",
+            "webhook-id": msg_id,
+            "webhook-timestamp": str(ts),
+            "webhook-signature": sig,
+        },
+    )
+
+
+def test_standard_webhook_whsec_rotation_replay_and_empty_secret(
+    webhook_client, monkeypatch
+):
+    client, _ = webhook_client
+    # Dual-secret rotation
+    monkeypatch.setenv("HUVO_WEBHOOK_SECRETS", f"{ALT_WHSEC},{WHSEC_SECRET}")
+    r = _post_std(client, "+919999999999", "HELP", "msg-rot-1", secret=WHSEC_SECRET)
+    assert r.status_code == 200
+    assert r.json()["outcome"] == "HELP"
+
+    # Replay > 300s rejected
+    r_old = _post_std(
+        client, "+919999999999", "HELP", "msg-old-1", ts=int(time.time()) - 400
+    )
+    assert r_old.status_code == 401
+
+    # Empty secret fails closed 503
+    monkeypatch.setenv("HUVO_WEBHOOK_SECRETS", " , ")
+    r_no_sec = _post_std(client, "+919999999999", "HELP", "msg-nosec-1")
+    assert r_no_sec.status_code == 503
+
+
+def test_meta_get_verify_and_post_batch_media_stale(webhook_client):
+    client, _ = webhook_client
+    assert (
+        client.get(
+            "/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=meta-verify-tok&hub.challenge=98765"
+        ).text
+        == "98765"
+    )
+    assert (
+        client.get(
+            "/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=98765"
+        ).status_code
+        == 403
+    )
+
+    now = int(time.time())
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {"value": {"statuses": [{"id": "st-1", "status": "delivered"}]}},
+                    {
+                        "value": {
+                            "messages": [
+                                {
+                                    "id": "m-audio",
+                                    "from": "919999999999",
+                                    "type": "audio",
+                                    "timestamp": str(now),
+                                },
+                                {
+                                    "id": "m-stale",
+                                    "from": "919999999999",
+                                    "type": "text",
+                                    "timestamp": str(now - 500),
+                                    "text": {"body": "BSP 9000"},
+                                },
+                                {
+                                    "id": "m-ok",
+                                    "from": "919999999999",
+                                    "type": "text",
+                                    "timestamp": str(now),
+                                    "text": {"body": "STATUS"},
+                                },
+                            ]
+                        }
+                    },
+                ]
+            }
+        ]
+    }
+    body = json.dumps(payload).encode("utf-8")
+    r = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": _sign_meta(body, RAW_SECRET),
+        },
+    )
+    assert r.status_code == 200
+    proc = r.json()["processed"]
+    assert proc[0]["outcome"] == "STATUS_OR_ERROR_IGNORED"
+    assert (
+        proc[1]["outcome"] == "UNSUPPORTED_MEDIA"
+        and "Text-only in v1" in proc[1]["reply"]
+    )
+    assert proc[2]["outcome"] == "STALE_MESSAGE_REJECTED"
+    assert proc[3]["outcome"] == "STATUS"
+
+
+def test_twilio_signature_twiml_escape_and_dual_signature_confusion(webhook_client):
+    client, _ = webhook_client
+    url = "https://huvoai.vercel.app/api/v1/webhooks/whatsapp"
+    params = {
+        "From": "whatsapp:+91 99999-99999",
+        "Body": "BSP *8800*",
+        "MessageSid": "SM123",
+    }
+    sig = _sign_twilio(url, params, RAW_SECRET)
+    encoded = urllib.parse.urlencode(params).encode("utf-8")
+
+    # Dual signature headers -> 400
+    r_dual = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=encoded,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-Twilio-Signature": sig,
+            "X-Hub-Signature-256": "sha256=deadbeef",
+        },
+    )
+    assert r_dual.status_code == 400
+
+    # Valid Twilio request -> XML TwiML
+    r_ok = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=encoded,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-Twilio-Signature": sig,
+        },
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.headers["content-type"].startswith("application/xml")
+    assert "<Response><Message>" in r_ok.text
+    assert len(r_ok.text) <= 1600
+
+
+def test_e164_whitelist_normalization_compound_statutory_bounds(webhook_client):
+    client, _ = webhook_client
+    # Unauthorized sender
+    r_unauth = _post_std(client, "+911111111111", "BSP 9000", "m-unauth")
+    assert r_unauth.json()["outcome"] == "UNAUTHORIZED_SENDER"
+
+    # Compound rejected
+    r_comp = _post_std(
+        client, "whatsapp:+91 99999-99999", "2BHK sold out & 3BHK BSP 9200", "m-comp"
+    )
+    assert r_comp.json()["outcome"] == "REJECTED"
+
+    # RERA statutory block
+    r_stat = _post_std(
+        client, "+919999999999", "Carpet area is now 1400 sqft", "m-stat"
+    )
+    assert r_stat.json()["outcome"] == "STATUTORY_BLOCKED"
+
+    # NaN / out-of-bounds
+    r_nan = _post_std(client, "+919999999999", "BSP NaN", "m-nan")
+    assert r_nan.json()["outcome"] == "REJECTED"
+    r_oob = _post_std(client, "+919999999999", "BSP 500", "m-oob")
+    assert r_oob.json()["outcome"] == "REJECTED"
+
+    # Markdown + NBSP normalization
+    r_norm = _post_std(client, "+919999999999", "*BSP*\u00a0_8,900_/-", "m-norm")
+    assert r_norm.json()["outcome"] == "STAGED"
+
+
+def test_fat_finger_bare_yes_pin_lockout_cross_sender_ttl_optimistic_and_idempotency(
+    webhook_client,
+):
+    client, test_store = webhook_client
+
+    # 1. Stage normal update (<20%): 8600 -> 8900, bare YES allowed
+    r_s1 = _post_std(client, "+919999999999", "BSP 8900", "m-s1")
+    assert r_s1.json()["outcome"] == "STAGED"
+    r_yes = _post_std(client, "+919999999999", "YES", "m-yes1")
+    assert r_yes.json()["outcome"] == "CONFIRMED"
+    assert test_store.get_project("PRJ-GGM-79")["active_bsp_rate_sqft"] == 8900
+
+    # Idempotency on duplicate message_id
+    r_dup = _post_std(client, "+919999999999", "BSP 9999", "m-yes1")
+    assert r_dup.status_code == 200
+    assert r_dup.json()["outcome"] == "DUPLICATE"
+    assert test_store.get_project("PRJ-GGM-79")["active_bsp_rate_sqft"] == 8900
+
+    # 2. Fat-finger (>20%): 8900 -> 15000 requires explicit CONFIRM <code>
+    r_ff = _post_std(client, "+919999999999", "BSP 15000", "m-ff")
+    assert r_ff.json()["outcome"] == "STAGED"
+    assert "WARNING: >20%" in r_ff.json()["reply"]
+    r_bare = _post_std(client, "+919999999999", "CONFIRM", "m-bare-ff")
+    assert r_bare.json()["outcome"] == "FAT_FINGER_CODE_REQUIRED"
+
+    # 3. 3-attempt PIN lockout
+    for i in range(1, 4):
+        r_bad = _post_std(client, "+919999999999", "CONFIRM 0000", f"m-bad-{i}")
+    assert r_bad.json()["outcome"] == "LOCKED"
+
+    # 4. Multiple pending rows -> bare CONFIRM ambiguous
+    _post_std(client, "+919999999999", "BSP 9000", "m-p1")
+    _post_std(client, "+919999999999", "BSP 9100", "m-p2")
+    r_amb = _post_std(client, "+919999999999", "CONFIRM", "m-amb")
+    assert r_amb.json()["outcome"] == "AMBIGUOUS_CONFIRM"
+
+    # 5. Optimistic lock CONFLICT_STALE (bump version out-of-band)
+    conn = _get_db_conn(test_store.db_path)
+    row = conn.execute(
+        "SELECT confirm_code FROM whatsapp_pending_actions WHERE status='PENDING' ORDER BY created_at DESC LIMIT 1"
+    ).fetchone()
+    code = row["confirm_code"]
+    conn.execute(
+        "UPDATE projects SET version = version + 1 WHERE project_id = 'PRJ-GGM-79'"
+    )
+    conn.close()
+    r_stale = _post_std(client, "+919999999999", f"CONFIRM {code}", "m-stale-ver")
+    assert r_stale.json()["outcome"] == "CONFLICT_STALE"
+
+    # 6. TTL EXPIRED
+    conn = _get_db_conn(test_store.db_path)
+    conn.execute(
+        "UPDATE whatsapp_pending_actions SET expires_at = ? WHERE status = 'PENDING'",
+        (time.time() - 10,),
+    )
+    conn.close()
+    r_exp = _post_std(client, "+919999999999", "CONFIRM", "m-exp")
+    assert r_exp.json()["outcome"] == "NO_PENDING"
+
+
+def test_events_endpoint_masks_phone_and_reports_vercel_ephemeral(
+    webhook_client, monkeypatch
+):
+    client, _ = webhook_client
+    _post_std(client, "+919999999999", "HELP", "m-ev-1")
+    monkeypatch.setenv("VERCEL", "1")
+    r = client.get("/api/v1/webhooks/whatsapp/events")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["storage_mode"] == "ephemeral_tmp"
+    assert d["events"][0]["sender_masked"].startswith("+91•")
+    assert "9999999999" not in json.dumps(d)
+
+
+def test_price_history_atomic_version_and_otp_redaction(webhook_client, monkeypatch):
+    import app as app_module
+
+    client, test_store = webhook_client
+    monkeypatch.setattr(app_module, "store", test_store)
+
+    r_stage = _post_std(client, "+919999999999", "BSP 8900", "m-hist-1")
+    assert r_stage.json()["outcome"] == "STAGED"
+
+    # GET /events must redact the 4-digit CONFIRM OTP from reply_preview
+    ev_resp = client.get("/api/v1/webhooks/whatsapp/events?project_id=PRJ-GGM-79")
+    assert ev_resp.status_code == 200
+    assert "CONFIRM ••••" in ev_resp.json()["events"][0]["reply_preview"]
+
+    r_conf = _post_std(client, "+919999999999", "YES", "m-hist-2")
+    assert r_conf.json()["outcome"] == "CONFIRMED"
+
+    proj = test_store.get_project("PRJ-GGM-79")
+    assert proj["active_bsp_rate_sqft"] == 8900
+
+    hist_resp = client.get("/api/v1/projects/PRJ-GGM-79/history?canonical=true")
+    assert hist_resp.status_code == 200
+    hist = hist_resp.json()["history"]
+    assert len(hist) >= 2
+    latest = hist[0]
+    assert latest["old_value_dec"] == "8600"
+    assert latest["new_value_dec"] == "8900"
+    assert latest["source"] == "whatsapp_webhook"
+    assert latest["project_version"] == proj["version"]
+
+
+def test_non_bsp_numbers_and_markdown_statutory_blocked(webhook_client):
+    client, _ = webhook_client
+    r_flat = _post_std(client, "+919999999999", "Flat 1204 enquiry", "m-flat-1")
+    assert r_flat.json()["outcome"] == "UNRECOGNIZED"
+
+    r_stat = _post_std(client, "+919999999999", "*carpet area: 1300*", "m-stat-1")
+    assert r_stat.json()["outcome"] == "STATUTORY_BLOCKED"
+
+
+def test_env_driven_authorized_senders_deactivates_removed(webhook_client, monkeypatch):
+    client, _ = webhook_client
+    monkeypatch.setenv("HUVO_AUTHORIZED_SENDERS", "+918888888888")
+    r_old = _post_std(client, "+919999999999", "HELP", "m-auth-old")
+    assert r_old.json()["outcome"] == "UNAUTHORIZED_SENDER"
+    r_new = _post_std(client, "+918888888888", "HELP", "m-auth-new")
+    assert r_new.json()["outcome"] == "HELP"

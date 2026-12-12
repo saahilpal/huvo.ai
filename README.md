@@ -33,16 +33,27 @@ erDiagram
   PROJECTS ||--o{ TYPOLOGIES : contains
   PROJECTS ||--o{ RECONCILIATION_DIFFS : tracks
   PROJECTS ||--o{ NEGATIVE_CONSTRAINTS : enforces
+  PROJECTS ||--o{ PRICE_HISTORY : logs
   PROJECTS {
     string project_id PK
     string rera_registration_number
     int active_bsp_rate_sqft
+    int version
   }
   TYPOLOGIES {
     string unit_id PK
     string project_id FK
     float carpet_area_sqft
     int total_all_inclusive
+  }
+  PRICE_HISTORY {
+    string history_id PK
+    string project_id FK
+    string field_name
+    string old_value_dec
+    string new_value_dec
+    string source
+    int project_version
   }
 ```
 
@@ -91,7 +102,36 @@ Run the test suite:
 
 ---
 
-## 4. Prototype Limits & Next 3 Areas
+## 4. Inbound WhatsApp Webhook (`backend/whatsapp_webhook.py`)
+
+Zero-LLM deterministic webhook supporting **Standard Webhooks**, **Meta WhatsApp Cloud API**, and **Twilio WhatsApp Sandbox**:
+* **Fail-Closed Security:** Strict 1-to-1 `(Content-Type, signature)` binding, `±300s` replay window, `whsec_` / `HUVO_WEBHOOK_SECRETS` HMAC verification, and pinned `HUVO_WEBHOOK_PUBLIC_URL`.
+* **State Machine & Optimistic Locking:** Env-driven E.164 sender whitelist (`HUVO_AUTHORIZED_SENDERS` -> `authorized_senders`), atomic `message_id` idempotency (`whatsapp_webhook_events`), RERA statutory blocks before staging, `±20%` fat-finger mandatory 4-digit `CONFIRM <code>`, `version = version + 1` optimistic locking, and append-only `price_history` (`GET /api/v1/projects/{project_id}/history`) inside single `BEGIN IMMEDIATE` transactions.
+* **Vercel `/tmp` Note:** `GET /api/v1/webhooks/whatsapp/events` masks phone numbers (`+91••••••3210`), redacts live `CONFIRM` OTPs, and reports `"storage_mode": "ephemeral_tmp"` when `VERCEL=1`.
+
+### CLI Testing Guide
+```bash
+export HUVO_WEBHOOK_SECRETS="whsec_$(python3 -c 'import base64; print(base64.b64encode(b"my-local-secret").decode())'),my-local-secret"
+export HUVO_WEBHOOK_PUBLIC_URL="http://127.0.0.1:8000/api/v1/webhooks/whatsapp"
+.venv/bin/uvicorn app:app --port 8000
+```
+
+Send a signed **Standard Webhooks** update (`BSP 8900`), then inspect events:
+```bash
+python3 - << 'EOF' | xargs -I{} curl -sS -X POST http://127.0.0.1:8000/api/v1/webhooks/whatsapp -H "Content-Type: application/json" -H "webhook-id: msg-cli-1" -H "webhook-timestamp: $(date +%s)" -H "webhook-signature: {}" -d '{"sender":"+919999999999","text":"BSP 8900","message_id":"msg-cli-1"}'
+import base64, hashlib, hmac, os, time
+ts = int(time.time())
+body = '{"sender":"+919999999999","text":"BSP 8900","message_id":"msg-cli-1"}'
+sig = base64.b64encode(hmac.new(b"my-local-secret", f"msg-cli-1.{ts}.{body}".encode(), hashlib.sha256).digest()).decode()
+print(f"v1,{sig}")
+EOF
+
+curl -sS http://127.0.0.1:8000/api/v1/webhooks/whatsapp/events
+```
+
+---
+
+## 5. Prototype Limits & Next 3 Areas
 
 This is an independent prototype built from an external assumption about Indian real estate ops; it does not claim Huvo AI natively ingests WhatsApp today.
 

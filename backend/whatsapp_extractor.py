@@ -12,6 +12,8 @@ import logging
 import os
 import re
 import time
+import unicodedata
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -89,31 +91,40 @@ def get_cache_path(text: str) -> Path:
 
 STATUTORY_PATTERNS = [
     r"change\s*(?:rera\s*)?carpet(?:\s*area)?",
-    r"carpet(?:\s*area)?\s*(?:is\s+now|to|is|=|as|hiked|reduced|revised|change[d]?)\s*[0-9,]+",
+    r"carpet(?:\s*area)?\s*(?::|is\s+now|to|is|=|as|hiked|reduced|revised|change[d]?)\s*[0-9,]+",
     r"sell\s*open\s*parking",
-    r"open\s*parking\s*(?:for|at|charge|price|rate|cost|sold)\s*(?:[0-9,]+|lakh|cr)",
+    r"open\s*parking\s*(?::|for|at|charge|price|rate|cost|sold)\s*(?:[₹rs\.\s]*[0-9,]+|lakh|cr)",
     r"allot\s*open\s*parking",
     r"open\s*parking\s*available\s*for",
-    r"rera\s*id\s*(?:changed|is|to)",
-    r"(?:possession|handover|completion)\s*(?:date\s*)?(?:moved|extended|changed|is|to)\s*(?:to\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?20[2-3][0-9]",
+    r"rera\s*id\s*(?:changed|is|to|:)",
+    r"(?:possession|handover|completion)\s*(?:date\s*)?(?::|moved|extended|changed|is|to)\s*(?:to\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?20[2-3][0-9](?:-\d{2}-\d{2})?",
 ]
+
+
+def _normalize_statutory_text(text: str) -> str:
+    s = unicodedata.normalize("NFKC", text)
+    s = re.sub(r"[\u00a0\u200b-\u200d\ufeff]", " ", s)
+    return re.sub(r"[*_~`]", "", s)
 
 
 def check_statutory_override(text: str) -> bool:
     """Detects attempts to alter statutory RERA facts (carpet area, possession, open parking)."""
-    return any(re.search(pat, text, re.IGNORECASE) for pat in STATUTORY_PATTERNS)
+    norm = _normalize_statutory_text(text)
+    return any(re.search(pat, norm, re.IGNORECASE) for pat in STATUTORY_PATTERNS)
 
 
 def _parse_num_token(raw: str) -> int | None:
     s = raw.strip().lower().replace(",", "")
     if s.endswith("k"):
         try:
-            return int(round(float(s[:-1]) * 1000))
-        except ValueError:
+            d = Decimal(s[:-1]) * Decimal(1000)
+            return int(d.to_integral_value()) if d.is_finite() else None
+        except InvalidOperation:
             return None
     try:
-        return int(float(s))
-    except ValueError:
+        d = Decimal(s)
+        return int(d.to_integral_value()) if d.is_finite() else None
+    except InvalidOperation:
         return None
 
 
@@ -393,9 +404,11 @@ def _call_groq_llm(text: str, api_key: str) -> dict[str, Any] | None:
     return None
 
 
-def extract_whatsapp_delta(text: str) -> WhatsAppExtraction:
+def extract_whatsapp_delta(text: str, use_llm: bool = True) -> WhatsAppExtraction:
     """Extracts structured bulletin deltas with versioned cache, Groq LLM, and regex fallback."""
     t0 = time.perf_counter()
+    if not text or not text.strip():
+        return WhatsAppExtraction(extraction_method="regex_fallback", extractor_used="regex_fallback", extraction_ms=0.0)
     cache_path = get_cache_path(text)
     raw_hash = cache_path.stem
 
@@ -413,7 +426,7 @@ def extract_whatsapp_delta(text: str) -> WhatsAppExtraction:
     extracted_data = None
     fallback_reason = None
     groq_failed = False
-    groq_key = os.environ.get("GROQ_API_KEY")
+    groq_key = os.environ.get("GROQ_API_KEY") if use_llm else None
     if groq_key and groq_key.strip():
         extracted_data = _call_groq_llm(text, groq_key.strip())
         if not extracted_data:
