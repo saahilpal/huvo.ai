@@ -528,6 +528,48 @@
           </div>
         </div>
 
+        <!-- Live WhatsApp Webhook & Price History Feed -->
+        <div id="webhookFeedCard" class="bg-white border border-gray-200 rounded-lg p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-gray-900">Live WhatsApp Webhook &amp; Price History</h3>
+              <p class="text-xs text-gray-500 mt-0.5">Canonical out-of-band updates and append-only price timeline.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="webhookStorageModeBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-gray-700">storage: checking...</span>
+              <span id="webhookCanonicalBspBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-gray-700">BSP: —</span>
+              <button id="refreshWebhookBtn" type="button" class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50 transition-colors">Refresh</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="min-w-0 space-y-2">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500">Recent Webhook Events</h4>
+              <div id="webhookEventsList" class="space-y-2 text-xs text-gray-600">
+                <div class="p-3 bg-gray-50 border border-gray-200 rounded text-gray-500">Loading webhook events...</div>
+              </div>
+            </div>
+
+            <div class="min-w-0 space-y-2">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500">Append-Only Price History</h4>
+              <div class="overflow-x-auto border border-gray-200 rounded">
+                <table class="min-w-full divide-y divide-gray-200 text-xs">
+                  <thead class="bg-gray-50 text-gray-500">
+                    <tr>
+                      <th class="px-2.5 py-2 text-left font-medium">Unit / Field</th>
+                      <th class="px-2.5 py-2 text-left font-medium">Change</th>
+                      <th class="px-2.5 py-2 text-left font-medium">Source</th>
+                    </tr>
+                  </thead>
+                  <tbody id="priceHistoryBody" class="divide-y divide-gray-200 bg-white text-gray-700">
+                    <tr><td colspan="3" class="px-2.5 py-3 text-gray-500">Loading price history...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Guided Navigation Link to Step 2 -->
         <div class="flex justify-end pt-2">
           <button id="goToStep2Btn" class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-md text-xs font-medium transition-colors shadow-xs">

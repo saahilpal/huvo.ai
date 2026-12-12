@@ -11,10 +11,15 @@ ZERO = Decimal(0)
 
 
 def to_decimal(val: Any) -> Decimal:
-    """Safely convert any numeric input or string to Decimal."""
+    """Safely convert any numeric input or string to a finite Decimal."""
     if val is None or val == "":
         return ZERO
-    return Decimal(str(val))
+    d = Decimal(str(val))
+    if not d.is_finite():
+        raise ValueError(
+            "ERR_NON_FINITE_DECIMAL: Non-finite numeric value is not allowed."
+        )
+    return d
 
 
 def round_curr(val: Decimal) -> Decimal:
@@ -74,10 +79,25 @@ def calculate_unit_pricing(
     - Mandatory Additions: EDC/IDC + Covered Parking + Club + IFMS (+ PLC)
     - Total Out of Pocket = Base Price + Mandatory Additions + GST + Stamp Duty
     """
-    if bsp_rate_sqft <= ZERO:
+    if not bsp_rate_sqft.is_finite() or bsp_rate_sqft <= ZERO:
         raise ValueError(
-            "ERR_BSP_INVALID: BSP rate per sqft must be greater than zero."
+            "ERR_BSP_INVALID: BSP rate per sqft must be a finite number greater than zero."
         )
+    if not super_area_sqft.is_finite() or not carpet_area_sqft.is_finite():
+        raise ValueError("ERR_AREA_INVALID: Area values must be finite.")
+    for label, opt_val in (
+        ("edc_idc_rate_sqft", edc_idc_rate_sqft),
+        ("car_parking_charge", car_parking_charge),
+        ("club_membership_charge", club_membership_charge),
+        ("ifms_rate_sqft", ifms_rate_sqft),
+        ("plc_charge", plc_charge),
+        ("gst_rate_pct", gst_rate_pct),
+        ("stamp_duty_pct", stamp_duty_pct),
+    ):
+        if opt_val is not None and (not opt_val.is_finite() or opt_val < ZERO):
+            raise ValueError(
+                f"ERR_NEGATIVE_OR_NON_FINITE: {label} must be finite and non-negative."
+            )
 
     # Open parking is permanently non-saleable by law
     open_parking_status = "UNAVAILABLE_BY_LAW"

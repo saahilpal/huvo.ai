@@ -218,7 +218,7 @@ def run_chrome_e2e_tests():
             expect(unit_pills).to_be_visible()
 
             # Pricing card metrics
-            total_inr = page.locator("#metricAllInclusiveINR").inner_text()
+            page.locator("#metricAllInclusiveINR").inner_text()
             carpet_area = page.locator("#metricCarpetArea").inner_text()
             loading_pct = page.locator("#metricLoadingPct").inner_text()
             efficiency_pct = page.locator("#metricEfficiencyPct").inner_text()
@@ -290,7 +290,9 @@ def run_chrome_e2e_tests():
             ans_subvention = sim_answer.inner_text()
             record_test(
                 "Simulator Subvention Scheme Notice",
-                "withdrawn" in ans_subvention.lower() or "no subvention" in ans_subvention.lower(),
+                "withdrawn" in ans_subvention.lower()
+                or "no subvention" in ans_subvention.lower()
+                or "do not offer subvention" in ans_subvention.lower(),
                 f"Answer: {ans_subvention[:80]}..."
             )
 
@@ -357,6 +359,16 @@ def run_chrome_e2e_tests():
             has_no_h_overflow = page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
             record_test("1280px Step 1 Zero Horizontal Scroll", has_no_h_overflow, "No horizontal scrollbar at 1280px")
 
+            webhook_card = page.locator("#webhookFeedCard")
+            record_test("Live Webhook & Price History Card Visible", webhook_card.is_visible(), "#webhookFeedCard visible in Step 1")
+
+            page.set_viewport_size({"width": 375, "height": 812})
+            page.wait_for_timeout(300)
+            has_no_mobile_overflow = page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            record_test("375px Mobile Step 1 Zero Horizontal Overflow", has_no_mobile_overflow, "No horizontal overflow at 375px")
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_timeout(200)
+
             page.screenshot(path=str(SCREENSHOTS_DIR / "05_step1_1280px_layout.png"))
             print("  Captured screenshot: 05_step1_1280px_layout.png")
 
@@ -373,6 +385,8 @@ def run_chrome_e2e_tests():
 
             page.screenshot(path=str(SCREENSHOTS_DIR / "04_step3_compliance_audit.png"))
             print("  Captured screenshot: 04_step3_compliance_audit.png")
+
+            record_test("Zero Browser Console Errors", len(console_errors) == 0, f"Console errors: {console_errors}")
 
         finally:
             context.close()

@@ -27,7 +27,9 @@ class Reconciler:
         self.project_dir = Path(project_dir)
         self.project_id = self.project_dir.name
 
-    def load_sources(self, live_whatsapp_text: str | None = None) -> dict[str, Any]:
+    def load_sources(
+        self, live_whatsapp_text: str | None = None, use_llm: bool = True
+    ) -> dict[str, Any]:
         """Loads RERA json, brochure text, cost sheet csv, and whatsapp broadcast."""
         rera_path = self.project_dir / "rera.json"
         brochure_path = self.project_dir / "brochure.txt"
@@ -62,7 +64,7 @@ class Reconciler:
         elif whatsapp_text is None:
             whatsapp_text = ""
 
-        whatsapp_delta = extract_whatsapp_delta(whatsapp_text)
+        whatsapp_delta = extract_whatsapp_delta(whatsapp_text, use_llm=use_llm)
 
         return {
             "rera": rera_data,
@@ -77,9 +79,10 @@ class Reconciler:
         live_whatsapp_text: str | None = None,
         base_state: dict[str, Any] | None = None,
         cost_sheet_overrides: dict[str, Decimal] | None = None,
+        use_llm: bool = True,
     ) -> dict[str, Any]:
         """Executes the split-authority cascade, layering deltas onto base_state if provided."""
-        sources = self.load_sources(live_whatsapp_text)
+        sources = self.load_sources(live_whatsapp_text, use_llm=use_llm)
         rera = sources["rera"]
         brochure = sources["brochure"]
         cost_sheet = sources["cost_sheet"]

@@ -323,3 +323,52 @@ def test_events_endpoint_masks_phone_and_reports_vercel_ephemeral(
     assert d["storage_mode"] == "ephemeral_tmp"
     assert d["events"][0]["sender_masked"].startswith("+91•")
     assert "9999999999" not in json.dumps(d)
+
+
+def test_price_history_atomic_version_and_otp_redaction(webhook_client, monkeypatch):
+    import app as app_module
+
+    client, test_store = webhook_client
+    monkeypatch.setattr(app_module, "store", test_store)
+
+    r_stage = _post_std(client, "+919999999999", "BSP 8900", "m-hist-1")
+    assert r_stage.json()["outcome"] == "STAGED"
+
+    # GET /events must redact the 4-digit CONFIRM OTP from reply_preview
+    ev_resp = client.get("/api/v1/webhooks/whatsapp/events?project_id=PRJ-GGM-79")
+    assert ev_resp.status_code == 200
+    assert "CONFIRM ••••" in ev_resp.json()["events"][0]["reply_preview"]
+
+    r_conf = _post_std(client, "+919999999999", "YES", "m-hist-2")
+    assert r_conf.json()["outcome"] == "CONFIRMED"
+
+    proj = test_store.get_project("PRJ-GGM-79")
+    assert proj["active_bsp_rate_sqft"] == 8900
+
+    hist_resp = client.get("/api/v1/projects/PRJ-GGM-79/history?canonical=true")
+    assert hist_resp.status_code == 200
+    hist = hist_resp.json()["history"]
+    assert len(hist) >= 2
+    latest = hist[0]
+    assert latest["old_value_dec"] == "8600"
+    assert latest["new_value_dec"] == "8900"
+    assert latest["source"] == "whatsapp_webhook"
+    assert latest["project_version"] == proj["version"]
+
+
+def test_non_bsp_numbers_and_markdown_statutory_blocked(webhook_client):
+    client, _ = webhook_client
+    r_flat = _post_std(client, "+919999999999", "Flat 1204 enquiry", "m-flat-1")
+    assert r_flat.json()["outcome"] == "UNRECOGNIZED"
+
+    r_stat = _post_std(client, "+919999999999", "*carpet area: 1300*", "m-stat-1")
+    assert r_stat.json()["outcome"] == "STATUTORY_BLOCKED"
+
+
+def test_env_driven_authorized_senders_deactivates_removed(webhook_client, monkeypatch):
+    client, _ = webhook_client
+    monkeypatch.setenv("HUVO_AUTHORIZED_SENDERS", "+918888888888")
+    r_old = _post_std(client, "+919999999999", "HELP", "m-auth-old")
+    assert r_old.json()["outcome"] == "UNAUTHORIZED_SENDER"
+    r_new = _post_std(client, "+918888888888", "HELP", "m-auth-new")
+    assert r_new.json()["outcome"] == "HELP"

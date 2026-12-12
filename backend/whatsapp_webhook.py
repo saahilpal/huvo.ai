@@ -12,9 +12,11 @@ Zero LLM calls on the webhook path. Fail-closed signature verification.
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -112,18 +114,52 @@ def ensure_webhook_schema(db_path: Path) -> None:
                 expires_at REAL NOT NULL,
                 resolved_at REAL
             );
+
+            CREATE TABLE IF NOT EXISTS price_history (
+                history_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                unit_type TEXT,
+                field_name TEXT NOT NULL,
+                old_value_dec TEXT NOT NULL,
+                new_value_dec TEXT NOT NULL,
+                source TEXT NOT NULL,
+                actor_masked TEXT NOT NULL,
+                confirm_code TEXT,
+                message_id TEXT,
+                project_version INTEGER NOT NULL,
+                created_at REAL NOT NULL
+            );
             """
         )
         conn.execute("BEGIN IMMEDIATE")
         now = time.time()
-        conn.execute(
-            """
-            INSERT INTO authorized_senders (phone_e164, display_name, role, default_project, is_active, created_at)
-            VALUES (?, ?, ?, ?, 1, ?)
-            ON CONFLICT(phone_e164) DO NOTHING
-            """,
-            ("+919999999999", "Sales Head - Apex Developers", "builder_admin", "PRJ-GGM-79", now),
-        )
+        env_senders = [s.strip() for s in os.environ.get("HUVO_AUTHORIZED_SENDERS", "").split(",") if s.strip()]
+        if env_senders:
+            normalized_senders = [n for s in env_senders if (n := normalize_phone_e164(s))]
+            if normalized_senders:
+                placeholders = ",".join("?" for _ in normalized_senders)
+                conn.execute(
+                    f"UPDATE authorized_senders SET is_active = 0 WHERE phone_e164 NOT IN ({placeholders})",
+                    tuple(normalized_senders),
+                )
+            for e164 in normalized_senders:
+                conn.execute(
+                    """
+                    INSERT INTO authorized_senders (phone_e164, display_name, role, default_project, is_active, created_at)
+                    VALUES (?, ?, ?, ?, 1, ?)
+                    ON CONFLICT(phone_e164) DO UPDATE SET is_active = 1
+                    """,
+                    (e164, "Authorized Builder", "builder_admin", "PRJ-GGM-79", now),
+                )
+        elif os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("VERCEL") != "1":
+            conn.execute(
+                """
+                INSERT INTO authorized_senders (phone_e164, display_name, role, default_project, is_active, created_at)
+                VALUES (?, ?, ?, ?, 1, ?)
+                ON CONFLICT(phone_e164) DO UPDATE SET is_active = 1
+                """,
+                ("+919999999999", "Authorized Builder", "builder_admin", "PRJ-GGM-79", now),
+            )
         conn.execute("COMMIT")
     except Exception:
         if conn.in_transaction:
@@ -164,7 +200,7 @@ def normalize_phone_e164(raw_phone: str) -> str | None:
 def normalize_inbound_text(text: str) -> str:
     """Applies NFKC normalization and strips WhatsApp formatting/invisible chars."""
     t = unicodedata.normalize("NFKC", text or "")
-    t = t.replace("\u00a0", " ").replace("\u200b", "")
+    t = re.sub(r"[\u00a0\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]", " ", t)
     t = re.sub(r"[*_~`]", "", t)
     t = re.sub(r"/-", "", t)
     t = re.sub(r"\s+", " ", t).strip()
@@ -228,15 +264,22 @@ def _verify_standard_webhook(request: Request, raw_body: bytes, secrets_list: li
     if abs(int(time.time()) - ts_int) > 300:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Stale Standard Webhooks timestamp.")
 
-    signed_payload = f"{wh_id}.{wh_ts}.{raw_body.decode('utf-8')}".encode()
+    try:
+        body_text = raw_body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid UTF-8 request body.")
+
+    signed_payload = f"{wh_id}.{wh_ts}.{body_text}".encode()
     tokens = [tok.strip() for tok in wh_sig.split(" ") if tok.strip()]
 
     matched = False
     for sec in secrets_list:
-        raw_sec = sec.removeprefix("whsec_")
-        try:
-            key = base64.b64decode(raw_sec)
-        except Exception:
+        if sec.startswith("whsec_"):
+            try:
+                key = base64.b64decode(sec.removeprefix("whsec_"), validate=True)
+            except (binascii.Error, ValueError):
+                continue
+        else:
             key = sec.encode("utf-8")
         expected_b64 = base64.b64encode(hmac.new(key, signed_payload, hashlib.sha256).digest()).decode("ascii")
         expected_tok = f"v1,{expected_b64}"
@@ -265,10 +308,15 @@ def _verify_meta_webhook(request: Request, raw_body: bytes, secrets_list: list[s
 
 def _verify_twilio_webhook(request: Request, raw_body: bytes, secrets_list: list[str]) -> dict[str, str]:
     sig_hdr = request.headers.get("x-twilio-signature", "")
-    pairs = urllib.parse.parse_qsl(raw_body.decode("utf-8"), keep_blank_values=True)
+    try:
+        pairs = urllib.parse.parse_qsl(raw_body.decode("utf-8"), keep_blank_values=True)
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid UTF-8 form body.")
     params = dict(pairs)
 
     pinned_url = os.environ.get("HUVO_WEBHOOK_PUBLIC_URL", "").strip()
+    if not pinned_url and os.environ.get("VERCEL") == "1" and not os.environ.get("PYTEST_CURRENT_TEST"):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="HUVO_WEBHOOK_PUBLIC_URL is not configured.")
     target_url = pinned_url if pinned_url else str(request.url)
 
     data_str = target_url + "".join(f"{k}{params[k]}" for k in sorted(params.keys()))
@@ -291,14 +339,18 @@ def _parse_decimal_rate(text: str) -> tuple[Decimal | None, str | None]:
     has_bsp_kw = bool(re.search(r"\b(?:bsp|rate|price)\b", text, re.IGNORECASE))
     if has_sold_out and has_bsp_kw:
         return None, "Compound multi-unit updates are not supported. Send one update at a time (e.g. 'BSP 9200')."
-    if len(re.findall(r"\b[1-5]\s*bhk\b", text, re.IGNORECASE)) > 1:
+    if len(re.findall(r"\b[1-5]\s*bhk\b", text, re.IGNORECASE)) > 1 or re.search(r"\b[1-5]\s*&\s*[1-5]\s*bhk\b", text, re.IGNORECASE):
         return None, "Multiple unit types in one message. Send one update per message."
+    if len(re.findall(r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\b", text, re.IGNORECASE)) > 1:
+        return None, "Multiple rate directives in one message. Send one update per message."
+    if re.search(r"\b(?:parking|club|ifms|edc)\b", text, re.IGNORECASE) and has_bsp_kw:
+        return None, "Compound update with multiple fee types. Send one update at a time."
 
     if re.search(r"\b(?:nan|infinity|inf)\b", text, re.IGNORECASE):
         return None, "Invalid numeric value. Rate must be a finite number between ₹1,000 and ₹1,00,000/sq ft."
 
     m = re.search(
-        r"(?:bsp|base\s*(?:sale\s*)?price|rate|price)?\s*(?:is\s+now|hiked\s+to|revised\s+to|updated\s+to|to|at|:|=)?\s*[₹rs\.\s]*(-?[0-9][0-9,\.]*k?)(?:\s*/\s*sq\s*ft|\s*per\s*sq\s*ft|\s*sqft|$)",
+        r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\b\s*(?:is\s+now|hiked\s+to|revised\s+to|updated\s+to|to|at|:|=)?\s*[₹rs\.\s]*(-?[0-9][0-9,\.]*k?)(?:\s*/\s*sq\s*ft|\s*per\s*sq\s*ft|\s*sqft|\b)",
         text,
         re.IGNORECASE,
     )
@@ -429,7 +481,7 @@ def _process_single_message(
             bsp_now = proj_row["active_bsp_rate_sqft"] if proj_row else 0
             return finish(200, "STATUS", f"{project_id}: Active BSP ₹{bsp_now:,}/sq ft (v{proj_row['version'] if proj_row else 1}). Pending confirmations: {pend_cnt}.", project_id)
 
-        if upper_text.startswith("CANCEL"):
+        if re.fullmatch(r"CANCEL(?:\s+\d{4})?", upper_text):
             parts = norm_text.split()
             if len(parts) > 1:
                 c_res = conn.execute(
@@ -499,25 +551,40 @@ def _process_single_message(
                 "UPDATE whatsapp_pending_actions SET status = 'CONFIRMED', resolved_at = ? WHERE action_id = ?",
                 (now, target_row["action_id"]),
             )
-            conn.execute("COMMIT")
-
-            # Sync full TruthStore pricing/diffs for UI & Voice Bot
-            store.recompile_project(target_row["project_id"], f"BSP hiked to {new_bsp_int}/sqft")
+            conn.execute(
+                """
+                INSERT INTO price_history (
+                    history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec,
+                    source, actor_masked, confirm_code, message_id, project_version, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    target_row["project_id"],
+                    target_row["unit_type"] or "ALL",
+                    target_row["field_name"],
+                    target_row["old_value_dec"],
+                    target_row["new_value_dec"],
+                    "whatsapp_webhook",
+                    mask_phone_e164(sender_e164),
+                    target_row["confirm_code"],
+                    message_id,
+                    int(target_row["expected_version"]) + 1,
+                    now,
+                ),
+            )
+            # Sync full TruthStore pricing/diffs inside the same BEGIN IMMEDIATE tx (zero LLM, zero double version bump)
+            store.recompile_project(
+                target_row["project_id"],
+                f"BSP hiked to {new_bsp_int}/sqft",
+                source="whatsapp_webhook_already_logged",
+                actor_masked=mask_phone_e164(sender_e164),
+                commit_conn=conn,
+                use_llm=False,
+            )
             preview = _compute_dry_run_preview(store, target_row["project_id"], Decimal(new_bsp_int))
-
-            # Update event log in new short transaction
-            conn2 = _get_db_conn(store.db_path)
-            try:
-                conn2.execute("BEGIN IMMEDIATE")
-                reply = f"Applied! {target_row['project_id']} BSP updated to ₹{new_bsp_int:,}/sq ft. {preview}"
-                conn2.execute(
-                    "UPDATE whatsapp_webhook_events SET project_id = ?, outcome = ?, http_status = ?, reply_preview = ? WHERE provider = ? AND message_id = ?",
-                    (target_row["project_id"], "CONFIRMED", 200, reply, provider, message_id),
-                )
-                conn2.execute("COMMIT")
-                return 200, "CONFIRMED", reply
-            finally:
-                conn2.close()
+            reply = f"Applied! {target_row['project_id']} BSP updated to ₹{new_bsp_int:,}/sq ft. {preview}"
+            return finish(200, "CONFIRMED", reply, target_row["project_id"])
 
         # 6. Statutory RERA check BEFORE staging
         if check_statutory_override(norm_text):
@@ -565,8 +632,15 @@ def _process_single_message(
 
 
 def _twiml_response(message_text: str) -> Response:
-    truncated = message_text[:1500]
-    escaped = xml_escape(truncated)
+    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", message_text or "")
+    if len(cleaned) > 1500:
+        m_code = re.search(r"(Reply CONFIRM \d{4}[^.]*\.)", cleaned)
+        if m_code:
+            tail = " " + m_code.group(1)
+            cleaned = cleaned[: 1500 - len(tail)].rstrip() + tail
+        else:
+            cleaned = cleaned[:1500]
+    escaped = xml_escape(cleaned)
     xml_body = f'<?xml version="1.0" encoding="UTF-8"?><Response><Message>{escaped}</Message></Response>'
     return Response(content=xml_body, media_type="application/xml", status_code=200)
 
@@ -607,7 +681,9 @@ async def receive_whatsapp_webhook(request: Request):
             payload = json.loads(raw_body.decode("utf-8"))
         except Exception:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload.")
-        msg_id = request.headers.get("webhook-id") or payload.get("message_id") or str(uuid.uuid4())
+        msg_id = request.headers.get("webhook-id") or payload.get("message_id")
+        if not msg_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing webhook-id or message_id.")
         sender = payload.get("sender") or payload.get("from") or ""
         text = payload.get("text") or payload.get("body") or ""
         msg_type = payload.get("type", "text")
@@ -630,14 +706,18 @@ async def receive_whatsapp_webhook(request: Request):
                     results.append({"outcome": "STATUS_OR_ERROR_IGNORED"})
                     continue
                 for msg in val.get("messages", []) or []:
-                    msg_id = str(msg.get("id") or uuid.uuid4())
+                    msg_id = str(msg.get("id") or "").strip()
+                    if not msg_id:
+                        results.append({"outcome": "MISSING_MESSAGE_ID"})
+                        continue
                     sender = str(msg.get("from") or "")
                     msg_type = str(msg.get("type") or "text")
                     ts_raw = msg.get("timestamp")
                     if ts_raw is not None:
                         try:
-                            if abs(now - float(ts_raw)) > 300:
-                                results.append({"message_id": msg_id, "outcome": "STALE_MESSAGE_REJECTED", "reply": "Stale message timestamp (>300s)."})
+                            ts_val = float(ts_raw)
+                            if not math.isfinite(ts_val) or abs(now - ts_val) > 300:
+                                results.append({"message_id": msg_id, "outcome": "STALE_MESSAGE_REJECTED", "reply": "Stale or invalid message timestamp (>300s)."})
                                 continue
                         except (TypeError, ValueError):
                             results.append({"message_id": msg_id, "outcome": "INVALID_TIMESTAMP"})
@@ -653,17 +733,25 @@ async def receive_whatsapp_webhook(request: Request):
 
     # Twilio Sandbox
     params = _verify_twilio_webhook(request, raw_body, secrets_list)
-    msg_id = params.get("MessageSid") or params.get("SmsMessageSid") or str(uuid.uuid4())
+    msg_id = (params.get("MessageSid") or params.get("SmsMessageSid") or "").strip()
+    if not msg_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing MessageSid.")
     sender = params.get("From") or ""
     text = params.get("Body") or ""
-    num_media = int(params.get("NumMedia", "0") or "0")
+    try:
+        num_media = int(params.get("NumMedia", "0") or "0")
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid NumMedia value.")
     msg_type = "media" if num_media > 0 and not text.strip() else "text"
     _, _, reply = _process_single_message(store, "twilio", msg_id, sender, text, msg_type)
     return _twiml_response(reply)
 
 
 @router.get("/api/v1/webhooks/whatsapp/events")
-def list_whatsapp_webhook_events(limit: int = Query(25, ge=1, le=100)):
+def list_whatsapp_webhook_events(
+    limit: int = Query(25, ge=1, le=100),
+    project_id: str | None = Query(None),
+):
     """Returns recent webhook events & pending actions with masked E.164 numbers."""
     store = _get_store()
     ensure_webhook_schema(store.db_path)
@@ -677,6 +765,10 @@ def list_whatsapp_webhook_events(limit: int = Query(25, ge=1, le=100)):
             "SELECT action_id, sender_e164, project_id, field_name, old_value_dec, new_value_dec, is_fat_finger, attempts, status, created_at, expires_at FROM whatsapp_pending_actions ORDER BY created_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
+        hist_rows = conn.execute(
+            "SELECT history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec, source, actor_masked, confirm_code, message_id, project_version, created_at FROM price_history ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
     finally:
         conn.close()
 
@@ -684,6 +776,8 @@ def list_whatsapp_webhook_events(limit: int = Query(25, ge=1, le=100)):
     for r in ev_rows:
         d = dict(r)
         d["sender_masked"] = mask_phone_e164(d.pop("sender_e164", ""))
+        if d.get("reply_preview"):
+            d["reply_preview"] = re.sub(r"\b(CONFIRM\s+)\d{4}\b", r"\1••••", d["reply_preview"])
         events.append(d)
 
     pending = []
@@ -693,9 +787,14 @@ def list_whatsapp_webhook_events(limit: int = Query(25, ge=1, le=100)):
         pending.append(d)
 
     storage_mode = "ephemeral_tmp" if os.environ.get("VERCEL") == "1" else "local_sqlite"
+    target_project_id = project_id or "PRJ-GGM-79"
+    canonical_proj = store.get_project(target_project_id)
     return {
         "status": "success",
+        "project_id": target_project_id,
         "storage_mode": storage_mode,
+        "canonical_bsp_rate_sqft": canonical_proj["active_bsp_rate_sqft"] if canonical_proj else None,
         "events": events,
         "pending_actions": pending,
+        "recent_history": [dict(r) for r in hist_rows],
     }

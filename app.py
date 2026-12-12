@@ -68,7 +68,8 @@ def _get_session_store(request: Request) -> TruthStore:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    store.seed_all_fixtures()
+    if not store.get_projects():
+        store.seed_all_fixtures()
     yield
 
 
@@ -181,6 +182,29 @@ def get_project(project_id: str, request: Request):
             },
         )
     return {"status": "success", "project": project}
+
+
+@app.get("/api/v1/projects/{project_id}/history")
+def get_project_price_history(
+    project_id: str,
+    request: Request,
+    limit: int = Query(50, ge=1, le=200),
+    canonical: bool = Query(False),
+):
+    """Returns append-only price_history for a project."""
+    target_store = store if canonical else _get_session_store(request)
+    if not target_store.get_project(project_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "status": "error",
+                "error_code": "ERR_PROJECT_NOT_FOUND",
+                "message": f"Project '{project_id}' was not found.",
+                "actionable_remedy": "Select an available project such as PRJ-GGM-79 or PRJ-NOI-150.",
+            },
+        )
+    history = target_store.get_price_history(project_id, limit=limit)
+    return {"status": "success", "project_id": project_id, "count": len(history), "history": history}
 
 
 @app.get("/api/v1/projects/{project_id}/units")
@@ -422,6 +446,8 @@ async def upload_collateral_file(
             project_id,
             parsed["raw_text"],
             cost_sheet_overrides=parsed.get("cost_sheet_overrides") or None,
+            source="csv_upload" if parsed.get("file_type") == ".csv" else "recompile",
+            actor_masked="upload",
         )
         return {
             "status": "success",
