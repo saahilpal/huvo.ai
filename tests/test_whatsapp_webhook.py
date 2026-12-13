@@ -31,9 +31,6 @@ def webhook_client(tmp_path, monkeypatch):
     set_store_getter(lambda: test_store)
     monkeypatch.setenv("HUVO_WEBHOOK_SECRETS", f"{WHSEC_SECRET},{RAW_SECRET}")
     monkeypatch.setenv("HUVO_META_VERIFY_TOKEN", "meta-verify-tok")
-    monkeypatch.setenv(
-        "HUVO_WEBHOOK_PUBLIC_URL", "https://huvoai.vercel.app/api/v1/webhooks/whatsapp"
-    )
     yield TestClient(app), test_store
     from app import store as orig_store
 
@@ -409,6 +406,7 @@ def test_meta_two_way_reply_sends_and_skips_when_unset(webhook_client, monkeypat
 
     class DummyResp:
         status_code = 200
+        text = '{"messages":[{"id":"wamid.mock.1"}]}'
 
     def fake_post(url, json=None, headers=None, timeout=None):
         calls.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
@@ -437,6 +435,7 @@ def test_meta_two_way_reply_sends_and_skips_when_unset(webhook_client, monkeypat
     assert len(calls) == 1
     c = calls[0]
     assert c["url"] == "https://graph.facebook.com/v21.0/555123456/messages"
+    assert c["timeout"] == 2.5
     assert c["headers"]["Authorization"] == "Bearer meta-secret-token-xyz"
     assert c["json"]["messaging_product"] == "whatsapp"
     assert c["json"]["to"] == "919999999999"
@@ -473,6 +472,7 @@ def test_meta_two_way_reply_failure_does_not_break_ack_or_commit_and_no_secret_l
     # Case A: Graph API returns 500
     class ErrResp:
         status_code = 500
+        text = '{"error":{"message":"internal"}}'
 
     monkeypatch.setattr(httpx, "post", lambda *a, **kw: ErrResp())
     r_500 = _post_meta_text(client, "919999999999", "BSP 8900", "meta-err-500")
@@ -506,3 +506,66 @@ def test_meta_two_way_reply_failure_does_not_break_ack_or_commit_and_no_secret_l
     assert secret_tok not in log_text
     assert "919999999999" not in log_text
     assert test_store.get_project("PRJ-GGM-79")["active_bsp_rate_sqft"] == 8600
+
+
+def test_meta_statuses_error_131031_logged_without_reply(
+    webhook_client, monkeypatch, caplog
+):
+    client, _ = webhook_client
+    import logging
+
+    import httpx
+
+    caplog.set_level(logging.WARNING)
+    called = False
+
+    def fail_if_called(*a, **kw):
+        nonlocal called
+        called = True
+        raise AssertionError("Outbound reply must not run on statuses[]")
+
+    monkeypatch.setattr(httpx, "post", fail_if_called)
+    monkeypatch.setenv("HUVO_META_ACCESS_TOKEN", "meta-secret-token-xyz")
+
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "statuses": [
+                                {
+                                    "id": "wamid.test.131031",
+                                    "status": "failed",
+                                    "errors": [
+                                        {
+                                            "code": 131031,
+                                            "title": "Business Account locked",
+                                            "error_data": {
+                                                "details": "Business account has been locked."
+                                            },
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    body = json.dumps(payload).encode("utf-8")
+    r = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": _sign_meta(body, RAW_SECRET),
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["processed"][0]["outcome"] == "STATUS_OR_ERROR_IGNORED"
+    assert not called
+    log_text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "131031" in log_text
+    assert "Business Account locked" in log_text
