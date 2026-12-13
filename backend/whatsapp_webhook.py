@@ -620,7 +620,7 @@ def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str
         "Content-Type": "application/json",
     }
     try:
-        resp = httpx.post(url, json=payload, headers=headers, timeout=5.0)
+        resp = httpx.post(url, json=payload, headers=headers, timeout=2.5)
         logger.warning(
             "Meta WhatsApp reply response: status=%s phone_number_id=%s recipient=%s body=%s",
             resp.status_code,
@@ -659,7 +659,7 @@ def verify_meta_webhook(
 
 @router.post("/api/v1/webhooks/whatsapp")
 async def receive_whatsapp_webhook(request: Request):
-    """Unified inbound WhatsApp webhook (Standard Webhooks, Meta Cloud API, Twilio Sandbox)."""
+    """Unified inbound WhatsApp webhook (Standard Webhooks & Meta Cloud API)."""
     raw_body = await request.body()
     provider, _ = _detect_provider(request)
 

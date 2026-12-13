@@ -104,15 +104,15 @@ Run the test suite:
 
 ## 4. Inbound WhatsApp Webhook (`backend/whatsapp_webhook.py`)
 
-Zero-LLM deterministic webhook supporting **Standard Webhooks**, **Meta WhatsApp Cloud API**, and **Twilio WhatsApp Sandbox**:
-* **Fail-Closed Security:** Strict 1-to-1 `(Content-Type, signature)` binding, `±300s` replay window, `whsec_` / `HUVO_WEBHOOK_SECRETS` HMAC verification, and pinned `HUVO_WEBHOOK_PUBLIC_URL`.
+Zero-LLM deterministic webhook supporting **Standard Webhooks** and **Meta WhatsApp Cloud API** (with 2-way Graph API `v21.0` replies via `HUVO_META_ACCESS_TOKEN`):
+* **Fail-Closed Security:** Strict 1-to-1 `(Content-Type, signature)` binding (`application/json`), `±300s` replay window, `whsec_` / `HUVO_WEBHOOK_SECRETS` HMAC-SHA256 verification, and `HUVO_META_VERIFY_TOKEN` handshake.
 * **State Machine & Optimistic Locking:** Env-driven E.164 sender whitelist (`HUVO_AUTHORIZED_SENDERS` -> `authorized_senders`), atomic `message_id` idempotency (`whatsapp_webhook_events`), RERA statutory blocks before staging, `±20%` fat-finger mandatory 4-digit `CONFIRM <code>`, `version = version + 1` optimistic locking, and append-only `price_history` (`GET /api/v1/projects/{project_id}/history`) inside single `BEGIN IMMEDIATE` transactions.
 * **Vercel `/tmp` Note:** `GET /api/v1/webhooks/whatsapp/events` masks phone numbers (`+91••••••3210`), redacts live `CONFIRM` OTPs, and reports `"storage_mode": "ephemeral_tmp"` when `VERCEL=1`.
 
 ### CLI Testing Guide
 ```bash
 export HUVO_WEBHOOK_SECRETS="whsec_$(python3 -c 'import base64; print(base64.b64encode(b"my-local-secret").decode())'),my-local-secret"
-export HUVO_WEBHOOK_PUBLIC_URL="http://127.0.0.1:8000/api/v1/webhooks/whatsapp"
+export HUVO_AUTHORIZED_SENDERS="+919999999999"
 .venv/bin/uvicorn app:app --port 8000
 ```
 
