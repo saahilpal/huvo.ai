@@ -1000,9 +1000,9 @@ function renderAuditTable() {
   if (!state.auditData) return;
 
   const b = state.auditData;
-  const passed = b.passed ?? 0;
-  const total = b.total_tests ?? 20;
-  const execMs = b.execution_time_ms ?? b.execution_ms ?? 0;
+  const passed = b.passed_count ?? b.passed ?? 0;
+  const total = b.total_count ?? b.total_tests ?? 20;
+  const execMs = b.duration_ms ?? b.execution_time_ms ?? b.execution_ms ?? 0;
 
   elements.auditScoreText.textContent = `${passed} / ${total} Tests Passed`;
   elements.auditLatencyText.textContent = `Execution Time: ${typeof execMs === 'number' ? execMs.toFixed(1) : execMs}ms`;
@@ -1024,36 +1024,41 @@ function renderAuditTable() {
 
   filteredList.forEach((r) => {
     const tr = document.createElement('tr');
-    tr.className = 'hover:bg-gray-50 transition-colors';
+    tr.className = 'hover:bg-gray-50 transition-colors align-top';
 
     const testId = r.id || r.test_id || '';
     const cat = r.category || '';
-    const q = r.question || '';
-    const exp = r.expected_behavior || r.expected_truth || '';
-    const act = r.emitted_response || r.actual_response || '';
-    const status = (r.status || 'PASS').toUpperCase();
+    const title = r.title || r.question || '';
+    const why = r.why_it_matters || r.assertion_details || '';
+    const tested = r.what_tested || r.question || '';
+    const exp = r.expected || r.expected_behavior || r.expected_truth || '';
+    const act = r.actual || r.emitted_response || r.actual_response || '';
+    const isPass = typeof r.passed === 'boolean' ? r.passed : (r.status || 'PASS').toUpperCase() === 'PASS';
 
-    const tdId = createEl('td', 'py-2.5 px-3 font-mono font-medium text-gray-900 whitespace-nowrap', testId);
-    const tdCat = createEl('td', 'py-2.5 px-3 font-medium text-gray-600 whitespace-nowrap', cat);
-    const tdQ = createEl('td', 'py-2.5 px-3 text-gray-800 text-xs font-sans', q);
-    const tdExp = createEl('td', 'py-2.5 px-3 text-gray-500 font-mono text-[11px]', exp);
-    const tdAct = createEl('td', 'py-2.5 px-3 font-mono text-[11px] text-gray-900', act);
-    
+    const tdCheck = createEl('td', 'py-2.5 px-3 min-w-[180px]');
+    tdCheck.appendChild(createEl('div', 'text-[10px] font-mono text-gray-400', `${testId} · ${cat}`));
+    tdCheck.appendChild(createEl('div', 'text-xs font-semibold text-gray-900 mt-0.5', title));
+
+    const tdWhy = createEl('td', 'py-2.5 px-3 text-xs text-gray-600 max-w-xs', why);
+
+    const tdDetails = createEl('td', 'py-2.5 px-3 text-[11px] space-y-1 max-w-md');
+    tdDetails.appendChild(createEl('div', 'text-gray-700', `Input: ${tested}`));
+    tdDetails.appendChild(createEl('div', 'text-gray-500 font-mono', `Expected: ${exp}`));
+    tdDetails.appendChild(createEl('div', 'text-gray-900 font-mono line-clamp-2', `Actual: ${act}`));
+
     const tdStatus = createEl('td', 'py-2.5 px-3 text-center whitespace-nowrap');
     const badge = createEl(
       'span',
-      status === 'PASS'
+      isPass
         ? 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap'
         : 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium font-mono bg-rose-50 text-rose-800 border border-rose-200 whitespace-nowrap',
-      status === 'PASS' ? 'Passed' : 'Failed'
+      isPass ? 'Passed' : 'Failed'
     );
     tdStatus.appendChild(badge);
 
-    tr.appendChild(tdId);
-    tr.appendChild(tdCat);
-    tr.appendChild(tdQ);
-    tr.appendChild(tdExp);
-    tr.appendChild(tdAct);
+    tr.appendChild(tdCheck);
+    tr.appendChild(tdWhy);
+    tr.appendChild(tdDetails);
     tr.appendChild(tdStatus);
 
     tbody.appendChild(tr);

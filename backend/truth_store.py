@@ -292,8 +292,12 @@ class TruthStore:
                 c.get("legal_reference", ""), 1 if c.get("active", True) else 0
             ))
 
-        # 5. Append-only price_history on BSP change or initial seed
-        if (not prev_row or int(old_bsp) != int(new_bsp)) and not already_logged:
+        # 5. Append-only price_history on BSP change, initial seed, or missing baseline row
+        has_history = conn.execute(
+            "SELECT 1 FROM price_history WHERE project_id = ? LIMIT 1",
+            (project_id,),
+        ).fetchone()
+        if (not prev_row or not has_history or int(old_bsp) != int(new_bsp)) and not already_logged:
             conn.execute("""
                 INSERT INTO price_history (
                     history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec,

@@ -327,6 +327,8 @@ def run_chrome_e2e_tests():
             table_rows = page.locator("#auditTableBody tr")
             count = table_rows.count()
             record_test("20 Assertion Table Rows Rendered", count == 20, f"Found {count} rows")
+            first_row_text = table_rows.first.inner_text()
+            record_test("Plain-English Audit Row Rendered", "RERA Carpet Area Disclosure" in first_row_text and "Input:" in first_row_text, first_row_text[:80])
 
             # Category filter pills test
             print("  Testing Category Filter Pills...")

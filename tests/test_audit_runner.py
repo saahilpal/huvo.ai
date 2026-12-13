@@ -13,12 +13,24 @@ def test_audit_runner_20_questions(tmp_path):
     res = runner.run_benchmark("PRJ-GGM-79")
 
     assert res["total_tests"] == 20
+    assert res["total_count"] == 20
     assert res["passed"] == 20
+    assert res["passed_count"] == 20
     assert res["failed"] == 0
     assert res["compliance_percentage"] == 100.0
     assert res["score"] == "20 / 20"
     # Execution time must be < 50ms
+    assert res["duration_ms"] < 50.0
     assert res["execution_time_ms"] < 50.0
+
+    # Verify plain-English fields exist on every check
+    for t in res["tests"]:
+        assert t["title"]
+        assert t["what_tested"]
+        assert t["expected"]
+        assert t["actual"]
+        assert t["why_it_matters"]
+        assert t["passed"] is True
 
     # Verify that all 20 questions are covered
     q_ids = [t["id"] for t in res["tests"]]
