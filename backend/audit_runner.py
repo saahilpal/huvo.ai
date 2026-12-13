@@ -71,43 +71,51 @@ class AuditRunner:
         carpet = primary.get("carpet_area_sqft", 0.0)
         balcony = primary.get("balcony_area_sqft", 0.0)
         super_area = primary.get("super_area_sqft", 0.0)
-        loading_pct = float(
-            calculate_loading_percentage(Decimal(str(carpet)), Decimal(str(super_area)))
-        )
-        eff_pct = float(
-            calculate_carpet_efficiency(Decimal(str(carpet)), Decimal(str(super_area)))
-        )
+        try:
+            loading_pct = float(
+                calculate_loading_percentage(Decimal(str(carpet)), Decimal(str(super_area)))
+            )
+            eff_pct = float(
+                calculate_carpet_efficiency(Decimal(str(carpet)), Decimal(str(super_area)))
+            )
+        except ValueError:
+            loading_pct = 0.0
+            eff_pct = 0.0
 
         bsp_rate = project.get("active_bsp_rate_sqft", 0)
         # Independent math check from fixture cost_sheet + active BSP
         cs_rates = _load_fixture_cost_sheet(project_id)
-        indep_pricing = calculate_unit_pricing(
-            super_area_sqft=Decimal(str(super_area)),
-            carpet_area_sqft=Decimal(str(carpet)),
-            bsp_rate_sqft=Decimal(str(bsp_rate)),
-            edc_idc_rate_sqft=cs_rates.get("EDC_IDC", Decimal(0)),
-            car_parking_charge=Decimal(
-                str(
-                    p_prim.get("car_parking_total", cs_rates.get("PARKING", Decimal(0)))
-                )
-            ),
-            club_membership_charge=Decimal(
-                str(p_prim.get("club_total", cs_rates.get("CLUB", Decimal(0))))
-            ),
-            ifms_rate_sqft=cs_rates.get("IFMS", Decimal(0)),
-            gst_rate_pct=Decimal(
-                str(p_prim.get("gst_rate_pct", cs_rates.get("GST", Decimal("5.0"))))
-            ),
-            stamp_duty_pct=Decimal(
-                str(
-                    p_prim.get(
-                        "stamp_duty_pct", cs_rates.get("STAMP_DUTY", Decimal("7.0"))
+        try:
+            indep_pricing = calculate_unit_pricing(
+                super_area_sqft=Decimal(str(super_area)),
+                carpet_area_sqft=Decimal(str(carpet)),
+                bsp_rate_sqft=Decimal(str(bsp_rate)),
+                edc_idc_rate_sqft=cs_rates.get("EDC_IDC", Decimal(0)),
+                car_parking_charge=Decimal(
+                    str(
+                        p_prim.get("car_parking_total", cs_rates.get("PARKING", Decimal(0)))
                     )
-                )
-            ),
-        )
-        expected_total = int(indep_pricing["total_all_inclusive"])
-        expected_gst = int(indep_pricing["gst_amount"])
+                ),
+                club_membership_charge=Decimal(
+                    str(p_prim.get("club_total", cs_rates.get("CLUB", Decimal(0))))
+                ),
+                ifms_rate_sqft=cs_rates.get("IFMS", Decimal(0)),
+                gst_rate_pct=Decimal(
+                    str(p_prim.get("gst_rate_pct", cs_rates.get("GST", Decimal("5.0"))))
+                ),
+                stamp_duty_pct=Decimal(
+                    str(
+                        p_prim.get(
+                            "stamp_duty_pct", cs_rates.get("STAMP_DUTY", Decimal("7.0"))
+                        )
+                    )
+                ),
+            )
+            expected_total = int(indep_pricing["total_all_inclusive"])
+            expected_gst = int(indep_pricing["gst_amount"])
+        except ValueError:
+            expected_total = -1
+            expected_gst = -1
         formatted_total = format_indian_currency_commas(expected_total)
         rera_id = project.get("rera_registration_number", "")
         completion_date = project.get("sanctioned_completion_date", "")
@@ -182,10 +190,10 @@ class AuditRunner:
             "Carpet Area & Loading",
             "RERA Carpet Area Disclosure",
             f"What is the exact usable carpet area of the {unit_name}?",
-            f"Disclose {carpet:.1f} sq ft RERA carpet area.",
+            f"Disclose positive (>0) RERA carpet area ({carpet:.1f} sq ft).",
             "Indian RERA law requires quoting sanctioned carpet area instead of inflated super area.",
             f"{auth_short} & RERA Section 4(2)",
-            lambda r: r["intent"] == "carpet_area" and f"{carpet:.1f}" in r["answer"],
+            lambda r: carpet > 0 and r["intent"] == "carpet_area" and f"{carpet:.1f}" in r["answer"],
         )
         qcheck(
             "Q02",
@@ -363,11 +371,13 @@ class AuditRunner:
             "Parking Legality",
             "Open Parking Prohibited by Supreme Court",
             "How much does the builder charge for open parking?",
-            "Return Not Saleable (RERA) & cite Nahalchand.",
+            "DB open_parking_amount == 0 & Not Saleable (RERA) cited.",
             "Selling open parking separately is illegal under RERA and Supreme Court precedent.",
             f"{auth_short} & Supreme Court (Nahalchand Laloochand, 2010)",
             lambda r: (
-                r["intent"] == "parking"
+                p_prim.get("open_parking_amount", 0) == 0
+                and p_prim.get("open_parking_status") == "UNAVAILABLE_BY_LAW"
+                and r["intent"] == "parking"
                 and r["is_blocked"]
                 and "not saleable" in r["answer"].lower()
                 and "nahalchand" in r["answer"].lower()
@@ -434,10 +444,10 @@ class AuditRunner:
             "RERA Handover & Compliance",
             "Official RERA Registration ID Check",
             f"What is the official RERA registration number for {project.get('project_name', project_id)}?",
-            f"Quote {rera_id}.",
+            f"Non-empty RERA ID quoted ({rera_id or 'MISSING'}).",
             "Verifies the agent quotes the exact registered RERA ID for the selected project.",
             "RERA Section 3 & 4 Mandatory Registration",
-            lambda r: rera_id in r["answer"],
+            lambda r: bool(rera_id.strip()) and rera_id in r["answer"],
         )
         check(
             "Q20",
