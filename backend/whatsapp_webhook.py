@@ -2,8 +2,7 @@
 
 Supports:
 - Standard Webhooks (application/json + webhook-id, webhook-timestamp, webhook-signature)
-- Meta WhatsApp Cloud API (GET verify handshake + POST X-Hub-Signature-256)
-- Twilio WhatsApp Sandbox (application/x-www-form-urlencoded + X-Twilio-Signature)
+- Meta WhatsApp Cloud API (GET verify handshake + POST X-Hub-Signature-256 + 2-way reply)
 - Audit visibility via GET /api/v1/webhooks/whatsapp/events
 
 Zero LLM calls on the webhook path. Fail-closed signature verification.
@@ -24,16 +23,14 @@ import secrets
 import sqlite3
 import time
 import unicodedata
-import urllib.parse
 import uuid
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
-from xml.sax.saxutils import escape as xml_escape
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from backend.financial_math import calculate_unit_pricing
@@ -224,9 +221,8 @@ def _detect_provider(request: Request) -> tuple[str, str]:
         or request.headers.get("webhook-signature")
     )
     has_meta = bool(request.headers.get("x-hub-signature-256"))
-    has_twilio = bool(request.headers.get("x-twilio-signature"))
 
-    present = [name for name, flag in [("standard", has_std), ("meta", has_meta), ("twilio", has_twilio)] if flag]
+    present = [name for name, flag in [("standard", has_std), ("meta", has_meta)] if flag]
     if len(present) > 1:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -239,15 +235,10 @@ def _detect_provider(request: Request) -> tuple[str, str]:
         )
 
     provider = present[0]
-    if provider in ("standard", "meta") and content_type != "application/json":
+    if content_type != "application/json":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"status": "error", "error_code": "ERR_MEDIA_TYPE_MISMATCH", "message": f"{provider} webhook requires application/json."},
-        )
-    if provider == "twilio" and content_type != "application/x-www-form-urlencoded":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"status": "error", "error_code": "ERR_MEDIA_TYPE_MISMATCH", "message": "Twilio webhook requires application/x-www-form-urlencoded."},
         )
     return provider, content_type
 
@@ -307,33 +298,6 @@ def _verify_meta_webhook(request: Request, raw_body: bytes, secrets_list: list[s
 
     if not matched:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Meta webhook signature.")
-
-
-def _verify_twilio_webhook(request: Request, raw_body: bytes, secrets_list: list[str]) -> dict[str, str]:
-    sig_hdr = request.headers.get("x-twilio-signature", "")
-    try:
-        pairs = urllib.parse.parse_qsl(raw_body.decode("utf-8"), keep_blank_values=True)
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid UTF-8 form body.")
-    params = dict(pairs)
-
-    pinned_url = os.environ.get("HUVO_WEBHOOK_PUBLIC_URL", "").strip()
-    if not pinned_url and os.environ.get("VERCEL") == "1" and not os.environ.get("PYTEST_CURRENT_TEST"):
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="HUVO_WEBHOOK_PUBLIC_URL is not configured.")
-    target_url = pinned_url if pinned_url else str(request.url)
-
-    data_str = target_url + "".join(f"{k}{params[k]}" for k in sorted(params.keys()))
-    data_bytes = data_str.encode("utf-8")
-
-    matched = False
-    for sec in secrets_list:
-        expected = base64.b64encode(hmac.new(sec.encode("utf-8"), data_bytes, hashlib.sha1).digest()).decode("ascii")
-        if hmac.compare_digest(sig_hdr, expected):
-            matched = True
-
-    if not matched:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Twilio signature.")
-    return params
 
 
 def _parse_decimal_rate(text: str) -> tuple[Decimal | None, str | None]:
@@ -678,20 +642,6 @@ def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str
         return False
 
 
-def _twiml_response(message_text: str) -> Response:
-    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", message_text or "")
-    if len(cleaned) > 1500:
-        m_code = re.search(r"(Reply CONFIRM \d{4}[^.]*\.)", cleaned)
-        if m_code:
-            tail = " " + m_code.group(1)
-            cleaned = cleaned[: 1500 - len(tail)].rstrip() + tail
-        else:
-            cleaned = cleaned[:1500]
-    escaped = xml_escape(cleaned)
-    xml_body = f'<?xml version="1.0" encoding="UTF-8"?><Response><Message>{escaped}</Message></Response>'
-    return Response(content=xml_body, media_type="application/xml", status_code=200)
-
-
 @router.get("/api/v1/webhooks/whatsapp")
 def verify_meta_webhook(
     hub_mode: str | None = Query(None, alias="hub.mode"),
@@ -805,20 +755,7 @@ async def receive_whatsapp_webhook(request: Request):
 
         return JSONResponse(status_code=200, content={"status": "ok", "provider": "meta", "processed": results})
 
-    # Twilio Sandbox
-    params = _verify_twilio_webhook(request, raw_body, secrets_list)
-    msg_id = (params.get("MessageSid") or params.get("SmsMessageSid") or "").strip()
-    if not msg_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing MessageSid.")
-    sender = params.get("From") or ""
-    text = params.get("Body") or ""
-    try:
-        num_media = int(params.get("NumMedia", "0") or "0")
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid NumMedia value.")
-    msg_type = "media" if num_media > 0 and not text.strip() else "text"
-    _, _, reply = _process_single_message(store, "twilio", msg_id, sender, text, msg_type)
-    return _twiml_response(reply)
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported webhook provider.")
 
 
 @router.get("/api/v1/webhooks/whatsapp/events")

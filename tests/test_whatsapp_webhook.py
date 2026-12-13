@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import json
 import time
-import urllib.parse
 
 import pytest
 from app import app
@@ -55,15 +54,6 @@ def _sign_meta(body: bytes, secret: str) -> str:
     return (
         "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
     )
-
-
-def _sign_twilio(url: str, params: dict, secret: str) -> str:
-    data_str = url + "".join(f"{k}{params[k]}" for k in sorted(params.keys()))
-    return base64.b64encode(
-        hmac.new(
-            secret.encode("utf-8"), data_str.encode("utf-8"), hashlib.sha1
-        ).digest()
-    ).decode("ascii")
 
 
 def _post_std(
@@ -184,42 +174,36 @@ def test_meta_get_verify_and_post_batch_media_stale(webhook_client):
     assert proc[3]["outcome"] == "STATUS"
 
 
-def test_twilio_signature_twiml_escape_and_dual_signature_confusion(webhook_client):
+def test_dual_signature_confusion_and_media_type_mismatch(webhook_client):
     client, _ = webhook_client
-    url = "https://huvoai.vercel.app/api/v1/webhooks/whatsapp"
-    params = {
-        "From": "whatsapp:+91 99999-99999",
-        "Body": "BSP *8800*",
-        "MessageSid": "SM123",
-    }
-    sig = _sign_twilio(url, params, RAW_SECRET)
-    encoded = urllib.parse.urlencode(params).encode("utf-8")
+    body = json.dumps(
+        {"sender": "+919999999999", "text": "BSP 8800", "message_id": "m-dual"}
+    ).encode("utf-8")
 
-    # Dual signature headers -> 400
+    # Dual signature headers (Standard + Meta) -> 400
     r_dual = client.post(
         "/api/v1/webhooks/whatsapp",
-        content=encoded,
+        content=body,
         headers={
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Twilio-Signature": sig,
+            "Content-Type": "application/json",
+            "webhook-id": "m-dual",
+            "webhook-timestamp": str(int(time.time())),
+            "webhook-signature": "v1,dummy",
             "X-Hub-Signature-256": "sha256=deadbeef",
         },
     )
     assert r_dual.status_code == 400
 
-    # Valid Twilio request -> XML TwiML
-    r_ok = client.post(
+    # Non-JSON media type with Meta header -> 400
+    r_media = client.post(
         "/api/v1/webhooks/whatsapp",
-        content=encoded,
+        content=b"Body=BSP+8800",
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
-            "X-Twilio-Signature": sig,
+            "X-Hub-Signature-256": _sign_meta(b"Body=BSP+8800", RAW_SECRET),
         },
     )
-    assert r_ok.status_code == 200
-    assert r_ok.headers["content-type"].startswith("application/xml")
-    assert "<Response><Message>" in r_ok.text
-    assert len(r_ok.text) <= 1600
+    assert r_media.status_code == 400
 
 
 def test_e164_whitelist_normalization_compound_statutory_bounds(webhook_client):
