@@ -364,6 +364,7 @@ def run_chrome_e2e_tests():
             bsp_badge_text = page.locator("#webhookCanonicalBspBadge").inner_text()
             record_test("Canonical BSP Badge Populated", "8,600" in bsp_badge_text, bsp_badge_text)
             record_test("Webhook Auto-Refresh Control Visible", page.locator("#webhookAutoRefresh").is_visible(), "#webhookAutoRefresh visible")
+            record_test("Live Webhook Sync Toggle Visible", page.locator("#canonicalModeToggle").count() == 1, "#canonicalModeToggle present")
 
             page.set_viewport_size({"width": 375, "height": 812})
             page.wait_for_timeout(300)

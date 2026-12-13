@@ -4,10 +4,12 @@ Delivers sub-5ms deterministic pricing lookups, live WhatsApp re-compilation in 
 and a 20-question automated RERA compliance benchmark in <50ms.
 """
 
+import hmac
 import logging
 import os
-import re
 import tempfile
+import uuid
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -48,21 +50,41 @@ from backend.whatsapp_webhook import set_store_getter
 
 store = TruthStore()
 set_store_getter(lambda: store)
-audit_runner = AuditRunner(store)
-_session_stores: dict[str, TruthStore] = {}
+_session_stores: OrderedDict[str, TruthStore] = OrderedDict()
+MAX_SESSION_STORES = 64
 SESSION_DIR = Path(tempfile.gettempdir()) / "huvo_sessions"
 
 
-def _get_session_store(request: Request) -> TruthStore:
+def _get_session_store(
+    request: Request, canonical: bool = False, create_if_missing: bool = False
+) -> TruthStore:
+    if canonical:
+        return store
     raw_sid = request.headers.get("x-session-id") or request.cookies.get("huvo_session_id")
     if not raw_sid:
         return store
-    sid = re.sub(r"[^a-zA-Z0-9_-]", "", raw_sid)[:64]
-    if not sid:
+    try:
+        sid = str(uuid.UUID(raw_sid.strip()))
+    except (ValueError, AttributeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": "error",
+                "error_code": "ERR_INVALID_SESSION_ID",
+                "message": "X-Session-ID must be a valid UUID.",
+                "actionable_remedy": "Provide a valid UUID v4 in X-Session-ID or omit it for canonical store.",
+            },
+        )
+    if sid in _session_stores:
+        _session_stores.move_to_end(sid)
+        return _session_stores[sid]
+    db_file = SESSION_DIR / f"{sid}.db"
+    if not create_if_missing and not db_file.exists():
         return store
-    if sid not in _session_stores:
-        SESSION_DIR.mkdir(parents=True, exist_ok=True)
-        _session_stores[sid] = TruthStore(db_path=SESSION_DIR / f"{sid}.db")
+    SESSION_DIR.mkdir(parents=True, exist_ok=True)
+    if len(_session_stores) >= MAX_SESSION_STORES:
+        _session_stores.popitem(last=False)
+    _session_stores[sid] = TruthStore(db_path=db_file)
     return _session_stores[sid]
 
 
@@ -168,9 +190,9 @@ def list_projects(request: Request):
 
 
 @app.get("/api/v1/projects/{project_id}")
-def get_project(project_id: str, request: Request):
+def get_project(project_id: str, request: Request, canonical: bool = Query(False)):
     """Returns reconciled project metadata, split-authority diffs, and negative constraints."""
-    project = _get_session_store(request).get_project(project_id)
+    project = _get_session_store(request, canonical=canonical).get_project(project_id)
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -250,7 +272,7 @@ def recompile_project(
     payload: RecompileRequest | None = None,
 ):
     """Recompiles canonical facts with updated live price & inventory bulletin in <1.5s."""
-    session_store = _get_session_store(request)
+    session_store = _get_session_store(request, create_if_missing=True)
     project = session_store.get_project(project_id or "PRJ-GGM-79")
     if not project:
         raise HTTPException(
@@ -390,6 +412,7 @@ def simulate_query(
     request: Request,
     project_id: str | None = "PRJ-GGM-79",
     payload: QueryRequest | None = None,
+    canonical: bool = Query(False),
 ):
     """Evaluates a buyer question against canonical project facts."""
     if not payload or not payload.question.strip():
@@ -402,7 +425,7 @@ def simulate_query(
                 "actionable_remedy": "Provide a question string to test against facts.db.",
             },
         )
-    project = _get_session_store(request).get_project(project_id or "PRJ-GGM-79")
+    project = _get_session_store(request, canonical=canonical).get_project(project_id or "PRJ-GGM-79")
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -424,7 +447,7 @@ async def upload_collateral_file(
     filename: str | None = Query(None),
 ):
     """Safe in-memory parser for builder collateral (.pdf, .csv, .txt)."""
-    session_store = _get_session_store(request)
+    session_store = _get_session_store(request, create_if_missing=True)
     project = session_store.get_project(project_id)
     if not project:
         raise HTTPException(
@@ -479,7 +502,7 @@ async def upload_collateral_file(
 def reset_project_fixtures(project_id: str, request: Request):
     """Resets project to baseline fixtures in SQLite."""
     try:
-        restored = _get_session_store(request).reset_project(project_id)
+        restored = _get_session_store(request, create_if_missing=True).reset_project(project_id)
         return {
             "status": "success",
             "message": f"Project '{project_id}' reset to baseline canonical fixtures.",
@@ -517,10 +540,15 @@ def download_sample_file(filename: str):
 
 
 @app.post("/api/v1/audit/run")
-def run_audit(request: Request, payload: AuditRequest | None = None, project_id: str | None = Query(None)):
+def run_audit(
+    request: Request,
+    payload: AuditRequest | None = None,
+    project_id: str | None = Query(None),
+    canonical: bool = Query(False),
+):
     """Executes the 20-question compliance benchmark in <50ms and returns structured results."""
     target_project_id = (payload.project_id if payload and payload.project_id else None) or project_id or "PRJ-GGM-79"
-    results = AuditRunner(_get_session_store(request)).run_benchmark(target_project_id)
+    results = AuditRunner(_get_session_store(request, canonical=canonical)).run_benchmark(target_project_id)
     return {"status": "success", "benchmark": results}
 
 
@@ -540,7 +568,7 @@ def export_database(request: Request):
         auth_hdr = request.headers.get("authorization") or ""
         if auth_hdr.lower().startswith("bearer "):
             provided = auth_hdr[7:].strip()
-        if provided != admin_token:
+        if not provided or not hmac.compare_digest(provided, admin_token):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={

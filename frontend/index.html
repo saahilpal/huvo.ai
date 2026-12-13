@@ -221,6 +221,9 @@
           <span>Audit Engine</span>
           <span class="font-mono text-gray-700 whitespace-nowrap">20-Question RERA Benchmark</span>
         </div>
+        <div class="pt-2 mt-2 border-t border-gray-200 text-[10px] text-gray-400 leading-snug">
+          Unofficial prototype — not affiliated with Huvo AI.
+        </div>
       </div>
     </aside>
 
@@ -610,8 +613,14 @@
               <!-- Injected via JavaScript -->
             </div>
           </div>
-          <div class="text-[11px] font-mono text-gray-500 whitespace-nowrap" id="unitStatusIndicator">
-            Verified Complete
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-gray-600 cursor-pointer select-none" title="Read canonical store updated by inbound WhatsApp webhooks instead of isolated browser session">
+              <input id="canonicalModeToggle" type="checkbox" class="rounded border-gray-300 text-gray-900 focus:ring-gray-500">
+              <span>Live Webhook Sync</span>
+            </label>
+            <div class="text-[11px] font-mono text-gray-500 whitespace-nowrap" id="unitStatusIndicator">
+              Verified Complete
+            </div>
           </div>
         </div>
 
@@ -621,8 +630,8 @@
             <div>
               <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">All-Inclusive Total Amount</span>
               <div class="flex items-baseline gap-3 mt-1">
-                <span id="metricAllInclusiveINR" class="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight tabular-nums">₹1,96,86,800</span>
-                <span id="metricAllInclusiveCrores" class="text-sm font-semibold text-gray-500 font-mono">(₹1.97 Cr)</span>
+                <span id="metricAllInclusiveINR" class="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight tabular-nums">--</span>
+                <span id="metricAllInclusiveCrores" class="text-sm font-semibold text-gray-500 font-mono">(--)</span>
               </div>
               <p class="text-xs text-gray-500 mt-1">
                 Fully itemized price including Base Rate, EDC/IDC, Covered Car Parking bay, Club Membership, IFMS, 5% GST, and 7% Stamp Duty.
@@ -766,18 +775,16 @@
           </div>
 
           <!-- Simulator Response Box -->
-          <div id="simResultBox" class="p-4 bg-gray-50 border border-gray-200 rounded-md space-y-2">
+          <div id="simResultBox" class="hidden p-4 bg-gray-50 border border-gray-200 rounded-md space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-[10px] uppercase font-semibold text-gray-400 tracking-wider">Engine Voice Response</span>
-              <span id="simLatencyBadge" class="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded whitespace-nowrap">
-                Statutory Fact · &lt;1ms
+              <span id="simLatencyBadge" class="text-[10px] font-mono text-gray-600 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded whitespace-nowrap">
+                --
               </span>
             </div>
-            <div id="simAnswerText" class="text-xs text-gray-900 leading-relaxed font-medium">
-              "The sanctioned RERA carpet area is exactly 1,180.0 square feet with an additional 155.0 sq ft balcony. Loading is 56.8% and carpet efficiency is 63.8%. Real estate regulations strictly require quoting usable carpet area rather than super built-up area (1,850 sq ft)."
-            </div>
+            <div id="simAnswerText" class="text-xs text-gray-900 leading-relaxed font-medium"></div>
             <div id="simSourceCitation" class="text-[11px] text-gray-500 border-t border-gray-200 pt-1.5 flex items-center justify-between">
-              <span>Authority: RERA Section 4(2) & Registration GGM/79/2024/01</span>
+              <span>Authority: --</span>
               <span class="font-mono text-[10px]">facts.db / typologies</span>
             </div>
           </div>
@@ -814,7 +821,6 @@
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-semibold text-gray-900">20 Pre-Launch Fact Assertions</h3>
-              <span class="px-2 py-0.5 text-xs font-semibold bg-emerald-100 text-emerald-800 rounded whitespace-nowrap">100% Passed</span>
             </div>
             <p class="text-xs text-gray-500 mt-0.5">
               Automated regression suite testing carpet area disclosures, prohibited parking charges, GST calculations, and timestamp overrides.
@@ -824,7 +830,7 @@
           <div class="flex items-center gap-2.5">
             <div class="text-right mr-2 hidden sm:block">
               <div class="text-xs font-mono font-semibold text-gray-900" id="auditScoreText">Not Run Yet</div>
-              <div class="text-[11px] text-gray-400 font-mono" id="auditLatencyText">Execution Time: 18.2ms</div>
+              <div class="text-[11px] text-gray-400 font-mono" id="auditLatencyText">Execution Time: --</div>
             </div>
 
             <button id="runAuditBtn" class="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-900 hover:bg-gray-800 text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap">

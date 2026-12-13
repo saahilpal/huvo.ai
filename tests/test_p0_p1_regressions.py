@@ -1,10 +1,9 @@
 """Regression tests for P0/P1 audit fixes."""
 
-from fastapi.testclient import TestClient
-
 from app import app, store
 from backend.audit_runner import AuditRunner
 from backend.query_simulator import evaluate_buyer_query
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -12,8 +11,12 @@ client = TestClient(app)
 def test_sequential_updates_preserve_inventory_freeze():
     """P0 #2: Rate hike after a sold-out notice must preserve INVENTORY_FREEZE."""
     store.reset_project("PRJ-GGM-79")
-    store.recompile_project("PRJ-GGM-79", "BSP hiked to 8600/sqft. Tower C 2BHK 100% sold out.")
-    store.recompile_project("PRJ-GGM-79", "BSP hiked to 9100/sqft across all residential towers.")
+    store.recompile_project(
+        "PRJ-GGM-79", "BSP hiked to 8600/sqft. Tower C 2BHK 100% sold out."
+    )
+    store.recompile_project(
+        "PRJ-GGM-79", "BSP hiked to 9100/sqft across all residential towers."
+    )
 
     proj = store.get_project("PRJ-GGM-79")
     assert proj is not None
@@ -72,3 +75,46 @@ def test_query_simulator_itemized_charges():
     edc_res = evaluate_buyer_query(proj, "How much is EDC/IDC?")
     assert edc_res["intent"] == "itemized_charge"
     assert "8,32,500" in edc_res["answer"]
+
+
+def test_rera_domain_expert_edge_cases():
+    from backend.phonetic_currency import format_indian_currency_phonetic
+    from backend.query_simulator import evaluate_buyer_query
+    from backend.truth_store import TruthStore
+    from backend.whatsapp_extractor import (
+        check_statutory_override,
+        extract_whatsapp_regex,
+    )
+
+    # 1. Statutory override edge phrases must all be blocked
+    assert check_statutory_override("Possession preponed to Dec 2027") is True
+    assert check_statutory_override("Open parking ₹3L") is True
+    assert check_statutory_override("RERA carpet area increased to 1300") is True
+
+    # 2. Messy builder circulars: psf shorthand + IFMS not misparsed as invalid BSP
+    psf_res = extract_whatsapp_regex("9,200/- psf")
+    assert psf_res["bsp_rate"] == 9200
+    assert psf_res["invalid_bsp_rate"] is None
+
+    ifms_res = extract_whatsapp_regex("IFMS ₹150/sqft")
+    assert ifms_res["invalid_bsp_rate"] is None
+
+    # 3. Phonetic currency rollover at 99,99,999 -> "1 crore rupees" (not "100 lakh rupees")
+    assert format_indian_currency_phonetic(9999999) == "1 crore rupees"
+
+    # 4. Buyer query traps: booking amount, GST on IFMS, agreement value vs all-inclusive
+    store = TruthStore()
+    proj = store.get_project("PRJ-GGM-79")
+
+    book_res = evaluate_buyer_query(proj, "booking amount?")
+    assert book_res["intent"] == "unknown"
+    assert "sales executive will confirm" in book_res["answer"].lower()
+
+    gst_ifms = evaluate_buyer_query(proj, "GST on IFMS lagega kya?")
+    assert gst_ifms["intent"] == "itemized_charge"
+    assert "excluded" in gst_ifms["answer"].lower()
+
+    agree_res = evaluate_buyer_query(proj, "all-inclusive vs agreement value?")
+    assert agree_res["intent"] == "pricing"
+    assert "agreement" in agree_res["answer"].lower()
+    assert "1,75,77,500" in agree_res["answer"] or "1,96,77,550" in agree_res["answer"]

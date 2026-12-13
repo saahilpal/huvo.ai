@@ -10,11 +10,17 @@
  */
 
 // Per-browser session ID for isolated demo state
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_ID = (() => {
   const key = 'huvo_session_id';
   let sid = localStorage.getItem(key);
-  if (!sid) {
-    sid = `sess_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+  if (!sid || !UUID_V4_RE.test(sid)) {
+    sid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+        });
     localStorage.setItem(key, sid);
   }
   return sid;
@@ -37,6 +43,7 @@ const state = {
   selectedAuditCategory: 'ALL',
   isApplyingUpdate: false,
   isUploadingFile: false,
+  canonicalMode: false,
 };
 
 // DOM Element References
@@ -343,7 +350,8 @@ function updateExtractorPill(method, latencyMs, fallbackReason = null) {
  */
 async function loadProject(projectId) {
   try {
-    const resp = await fetch(`/api/v1/projects/${projectId}`);
+    const q = state.canonicalMode ? '?canonical=true' : '';
+    const resp = await fetch(`/api/v1/projects/${projectId}${q}`);
     if (!resp.ok) {
       const err = await resp.json();
       showNotice('error', 'Project Not Found', err.message || 'Unable to load project data.');
@@ -892,7 +900,8 @@ async function simulateQuestion(questionText) {
   
   // Call backend deterministic simulator endpoint
   try {
-    const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/query`, {
+    const q = state.canonicalMode ? '?canonical=true' : '';
+    const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/query${q}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -914,6 +923,11 @@ async function simulateQuestion(questionText) {
       }
       return;
     }
+    const errData = await resp.json().catch(() => ({}));
+    elements.simAnswerText.textContent = errData.message || `Query engine error (HTTP ${resp.status}).`;
+    elements.simSourceCitation.firstElementChild.textContent = 'Authority: Error';
+    elements.simLatencyBadge.textContent = `HTTP ${resp.status}`;
+    elements.simLatencyBadge.className = 'text-[10px] font-mono text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded whitespace-nowrap';
   } catch (err) {
     elements.simAnswerText.textContent = 'Unable to reach the backend query engine. Please check that the server is running and try again.';
     elements.simSourceCitation.firstElementChild.textContent = 'Authority: Connection Error';
@@ -931,7 +945,8 @@ async function runAudit() {
   elements.runAuditBtn.querySelector('span').textContent = 'Auditing...';
 
   try {
-    const resp = await fetch('/api/v1/audit/run', {
+    const q = state.canonicalMode ? '?canonical=true' : '';
+    const resp = await fetch(`/api/v1/audit/run${q}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_id: state.currentProjectId })
@@ -962,7 +977,8 @@ async function runAudit() {
  */
 async function runAuditSilently() {
   try {
-    const resp = await fetch(`/api/v1/audit/run?project_id=${state.currentProjectId}`, {
+    const q = state.canonicalMode ? '&canonical=true' : '';
+    const resp = await fetch(`/api/v1/audit/run?project_id=${state.currentProjectId}${q}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_id: state.currentProjectId })
@@ -1025,8 +1041,10 @@ function renderAuditTable() {
     
     const tdStatus = createEl('td', 'py-2.5 px-3 text-center whitespace-nowrap');
     const badge = createEl(
-      'span', 
-      'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap',
+      'span',
+      status === 'PASS'
+        ? 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap'
+        : 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium font-mono bg-rose-50 text-rose-800 border border-rose-200 whitespace-nowrap',
       status === 'PASS' ? 'Passed' : 'Failed'
     );
     tdStatus.appendChild(badge);
@@ -1214,6 +1232,14 @@ function initEventListeners() {
       }
     });
   }
+
+  const canonicalModeToggle = document.getElementById('canonicalModeToggle');
+  if (canonicalModeToggle) {
+    canonicalModeToggle.addEventListener('change', () => {
+      state.canonicalMode = canonicalModeToggle.checked;
+      loadProject(state.currentProjectId);
+    });
+  }
 }
 
 function formatEpochTime(epochSec) {
@@ -1232,9 +1258,10 @@ async function loadWebhookAndHistoryFeed(projectId) {
   if (!eventsList || !historyBody) return;
 
   try {
+    const hQuery = state.canonicalMode ? 'canonical=true&limit=12' : 'limit=12';
     const [eventsResp, historyResp] = await Promise.all([
       fetch(`/api/v1/webhooks/whatsapp/events?limit=8&project_id=${encodeURIComponent(projectId)}`),
-      fetch(`/api/v1/projects/${encodeURIComponent(projectId)}/history?limit=12`),
+      fetch(`/api/v1/projects/${encodeURIComponent(projectId)}/history?${hQuery}`),
     ]);
 
     if (eventsResp.ok) {

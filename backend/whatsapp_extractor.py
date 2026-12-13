@@ -91,13 +91,13 @@ def get_cache_path(text: str) -> Path:
 
 STATUTORY_PATTERNS = [
     r"change\s*(?:rera\s*)?carpet(?:\s*area)?",
-    r"carpet(?:\s*area)?\s*(?::|is\s+now|to|is|=|as|hiked|reduced|revised|change[d]?)\s*[0-9,]+",
+    r"carpet(?:\s*area)?\s*(?::|is\s+now|to|is|=|as|hiked|increased|decreased|expanded|reduced|revised|change[d]?)\s*(?:to\s+)?[0-9,]+",
     r"sell\s*open\s*parking",
-    r"open\s*parking\s*(?::|for|at|charge|price|rate|cost|sold)\s*(?:[₹rs\.\s]*[0-9,]+|lakh|cr)",
+    r"open\s*parking\s*(?:(?::|for|at|charge|price|rate|cost|sold)\s*)?(?:[₹rs\.\s]*[0-9,\.]+\s*(?:l\b|lakh|lac|cr)|[₹rs\.\s]*[0-9,]+)",
     r"allot\s*open\s*parking",
     r"open\s*parking\s*available\s*for",
     r"rera\s*id\s*(?:changed|is|to|:)",
-    r"(?:possession|handover|completion)\s*(?:date\s*)?(?::|moved|extended|changed|is|to)\s*(?:to\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?20[2-3][0-9](?:-\d{2}-\d{2})?",
+    r"(?:possession|handover|completion)\s*(?:date\s*)?(?::|moved|extended|preponed|advanced|deferred|changed|is|to)\s*(?:to\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?20[2-3][0-9](?:-\d{2}-\d{2})?",
 ]
 
 
@@ -167,15 +167,16 @@ def _extract_bsp(text: str) -> dict[str, Any]:
                 bsp_rate = val
         return {"bsp_rate": bsp_rate, "bsp_delta": None, "invalid_bsp_rate": invalid_bsp}
 
-    # Absolute rate: avoid matching "2 BHK" by stripping BHK phrases first
+    # Absolute rate: avoid matching "2 BHK" or ancillary fees (IFMS/EDC/club/parking) as BSP
     cleaned = re.sub(r"\b[1-5]\s*bhk\b", "", text, flags=re.IGNORECASE)
+    cleaned = cleaned.replace("/-", " ")
     bsp_match = re.search(
-        r"(?:bsp|base\s*(?:sale\s*)?price|rate|price)\s*(?:hiked\s+to|revised\s+to|updated\s+to|is\s+now|is|to|at|:|=)?\s*[₹rs\.\s]*([0-9][0-9,\.]*k?)(?=\s*(?:/\s*sq|per\s*sq|sqft|\b|$))",
+        r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\s*(?:hiked\s+to|revised\s+to|updated\s+to|is\s+now|is|to|at|:|=)?\s*[₹rs\.\s]*([0-9][0-9,\.]*k?)(?=\s*(?:/\s*sq|per\s*sq|sqft|psf|\b|$))",
         cleaned,
         re.IGNORECASE,
     )
-    if not bsp_match:
-        bsp_match = re.search(r"([0-9][0-9,\.]*k?)\s*(?:/|per)\s*(?:sqft|sq\s*ft|sq\.ft)", cleaned, re.IGNORECASE)
+    if not bsp_match and not re.search(r"\b(?:ifms|edc|idc|club|parking)\b", cleaned, re.IGNORECASE):
+        bsp_match = re.search(r"([0-9][0-9,\.]*k?)\s*(?:(?:/|per)\s*(?:sqft|sq\s*ft|sq\.ft)|psf)\b", cleaned, re.IGNORECASE)
 
     if bsp_match:
         val = _parse_num_token(bsp_match.group(1))

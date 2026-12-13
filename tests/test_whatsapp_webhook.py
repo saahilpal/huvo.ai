@@ -493,7 +493,7 @@ def test_meta_two_way_reply_sends_and_skips_when_unset(webhook_client, monkeypat
 
     assert len(calls) == 1
     c = calls[0]
-    assert c["url"] == "https://graph.facebook.com/v21.0/555123456/messages"
+    assert c["url"] == "https://graph.facebook.com/v25.0/555123456/messages"
     assert c["timeout"] == 2.5
     assert c["headers"]["Authorization"] == "Bearer meta-secret-token-xyz"
     assert c["json"]["messaging_product"] == "whatsapp"
@@ -628,3 +628,107 @@ def test_meta_statuses_error_131031_logged_without_reply(
     log_text = "\n".join(rec.getMessage() for rec in caplog.records)
     assert "131031" in log_text
     assert "Business Account locked" in log_text
+
+
+def test_meta_bare_yes_requires_delivered_status_and_lock_returns_503(
+    webhook_client, monkeypatch
+):
+    client, test_store = webhook_client
+    import sqlite3
+
+    import backend.whatsapp_webhook as ww
+    import httpx
+
+    class OkResp:
+        status_code = 200
+        text = '{"messages":[{"id":"wamid.deliv.1"}]}'
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: OkResp())
+    monkeypatch.setenv("HUVO_META_ACCESS_TOKEN", "meta-secret-token-xyz")
+
+    # 1. Stage via Meta -> delivery_status is 'accepted' (not yet 'delivered')
+    r_st = _post_meta_text(client, "919999999999", "BSP 8900", "meta-gate-1")
+    assert r_st.json()["processed"][0]["outcome"] == "STAGED"
+
+    # 2. Bare YES must be rejected until delivery_status is delivered/read
+    r_yes_early = _post_meta_text(client, "919999999999", "YES", "meta-gate-2")
+    assert (
+        r_yes_early.json()["processed"][0]["outcome"]
+        == "DELIVERY_UNCONFIRMED_CODE_REQUIRED"
+    )
+    assert test_store.get_project("PRJ-GGM-79")["active_bsp_rate_sqft"] == 8600
+
+    # 3. Simulate Meta delivered status webhook
+    deliv_body = json.dumps(
+        {
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "statuses": [
+                                    {"id": "wamid.deliv.1", "status": "delivered"}
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ).encode("utf-8")
+    r_dlv = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=deliv_body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": _sign_meta(deliv_body, RAW_SECRET),
+        },
+    )
+    assert r_dlv.status_code == 200
+
+    # 4. Now bare YES succeeds
+    r_yes_ok = _post_meta_text(client, "919999999999", "YES", "meta-gate-3")
+    assert r_yes_ok.json()["processed"][0]["outcome"] == "CONFIRMED"
+    assert test_store.get_project("PRJ-GGM-79")["active_bsp_rate_sqft"] == 8900
+
+    # 5. Transient SQLite lock returns HTTP 503
+    def raise_locked(*a, **kw):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(ww, "_process_single_message", raise_locked)
+    r_503 = _post_std(client, "+919999999999", "HELP", "m-lock-503")
+    assert r_503.status_code == 503
+
+    # 6. Meta message missing timestamp is rejected
+    no_ts_body = json.dumps(
+        {
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "messages": [
+                                    {
+                                        "id": "m-no-ts",
+                                        "from": "919999999999",
+                                        "type": "text",
+                                        "text": {"body": "HELP"},
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ).encode("utf-8")
+    r_nots = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=no_ts_body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": _sign_meta(no_ts_body, RAW_SECRET),
+        },
+    )
+    assert r_nots.status_code == 200
+    assert r_nots.json()["processed"][0]["outcome"] == "MISSING_TIMESTAMP"

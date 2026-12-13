@@ -120,7 +120,8 @@ def ensure_webhook_schema(db_path: Path) -> None:
                 status TEXT NOT NULL,
                 created_at REAL NOT NULL,
                 expires_at REAL NOT NULL,
-                resolved_at REAL
+                resolved_at REAL,
+                staging_message_id TEXT
             );
 
             CREATE TABLE IF NOT EXISTS price_history (
@@ -154,6 +155,11 @@ def ensure_webhook_schema(db_path: Path) -> None:
         ):
             if col_name not in existing_cols:
                 conn.execute(f"ALTER TABLE whatsapp_webhook_events ADD COLUMN {col_name} {col_type}")
+        pend_cols = {
+            r[1] for r in conn.execute("PRAGMA table_info(whatsapp_pending_actions)").fetchall()
+        }
+        if "staging_message_id" not in pend_cols:
+            conn.execute("ALTER TABLE whatsapp_pending_actions ADD COLUMN staging_message_id TEXT")
         now = time.time()
         env_senders = [s.strip() for s in os.environ.get("HUVO_AUTHORIZED_SENDERS", "").split(",") if s.strip()]
         if env_senders:
@@ -339,7 +345,7 @@ def _parse_decimal_rate(text: str) -> tuple[Decimal | None, str | None]:
         return None, "Invalid numeric value. Rate must be a finite number between ₹1,000 and ₹1,00,000/sq ft."
 
     m = re.search(
-        r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\b\s*(?:is\s+now|hiked\s+to|revised\s+to|updated\s+to|to|at|:|=)?\s*[₹rs\.\s]*(-?[0-9][0-9,\.]*k?)(?:\s*/\s*sq\s*ft|\s*per\s*sq\s*ft|\s*sqft|\b)",
+        r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\b\s*(?:is\s+now|hiked\s+to|revised\s+to|updated\s+to|to|at|:|=)?\s*[₹rs\.\s]*(-?[0-9][0-9,\.]*k?)(?:\s*/\s*sq\s*ft|\s*per\s*sq\s*ft|\s*sqft|\s*psf|\b)",
         text,
         re.IGNORECASE,
     )
@@ -519,8 +525,21 @@ def _process_single_message(
                 if len(pending_rows) > 1:
                     return finish(200, "AMBIGUOUS_CONFIRM", "Multiple pending updates exist. Reply with CONFIRM <code>.", project_id)
                 only_row = pending_rows[0]
+                staging_mid = only_row["staging_message_id"] if "staging_message_id" in only_row.keys() else None
+                if staging_mid:
+                    staging_ev = conn.execute(
+                        "SELECT provider, delivery_status FROM whatsapp_webhook_events WHERE provider = 'meta' AND message_id = ?",
+                        (staging_mid,),
+                    ).fetchone()
+                    if staging_ev and staging_ev["delivery_status"] not in ("delivered", "read"):
+                        return finish(
+                            200,
+                            "DELIVERY_UNCONFIRMED_CODE_REQUIRED",
+                            "Outbound preview delivery is not confirmed yet. Reply with explicit CONFIRM <code>.",
+                            project_id,
+                        )
                 if int(only_row["is_fat_finger"]) == 1:
-                    return finish(200, "FAT_FINGER_CODE_REQUIRED", f"Large (>20%) change requires explicit CONFIRM {only_row['confirm_code']}.", project_id)
+                    return finish(200, "FAT_FINGER_CODE_REQUIRED", "Large (>20%) change requires explicit CONFIRM <code>.", project_id)
                 target_row = only_row
 
             # Apply optimistic lock update inside the same BEGIN IMMEDIATE transaction
@@ -601,10 +620,11 @@ def _process_single_message(
             """
             INSERT INTO whatsapp_pending_actions (
                 action_id, sender_e164, project_id, unit_type, field_name, old_value_dec, new_value_dec,
-                expected_version, confirm_code, is_fat_finger, attempts, status, created_at, expires_at, resolved_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'PENDING', ?, ?, NULL)
+                expected_version, confirm_code, is_fat_finger, attempts, status, created_at, expires_at, resolved_at,
+                staging_message_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'PENDING', ?, ?, NULL, ?)
             """,
-            (action_id, sender_e164, project_id, "ALL", "active_bsp_rate_sqft", str(old_rate), str(new_rate), expected_version, code, is_fat_finger, now, now + 600),
+            (action_id, sender_e164, project_id, "ALL", "active_bsp_rate_sqft", str(old_rate), str(new_rate), expected_version, code, is_fat_finger, now, now + 600, message_id),
         )
 
         warn = " WARNING: >20% change!" if is_fat_finger else ""
@@ -625,14 +645,15 @@ def _send_meta_whatsapp_reply(
 ) -> tuple[bool, int | None, str | None, str | None]:
     """Send a 2-way text reply via Meta WhatsApp Cloud API. Fails soft so webhook ACK stays 200 OK."""
     token = os.environ.get("HUVO_META_ACCESS_TOKEN", "").strip()
-    if not token or not phone_number_id or not to_e164 or not body_text:
+    if not token or not phone_number_id or not phone_number_id.isdigit() or not to_e164 or not body_text:
         return False, None, None, None
 
     recipient = to_e164.lstrip("+").strip()
     if not recipient:
         return False, None, None, None
 
-    url = f"https://graph.facebook.com/v21.0/{phone_number_id}/messages"
+    api_version = os.environ.get("HUVO_META_API_VERSION", "v25.0").strip() or "v25.0"
+    url = f"https://graph.facebook.com/{api_version}/{phone_number_id}/messages"
     payload = {
         "messaging_product": "whatsapp",
         "to": recipient,
@@ -785,7 +806,12 @@ async def receive_whatsapp_webhook(request: Request):
         sender = payload.get("sender") or payload.get("from") or ""
         text = payload.get("text") or payload.get("body") or ""
         msg_type = payload.get("type", "text")
-        code, outcome, reply = _process_single_message(store, "standard", msg_id, sender, text, msg_type)
+        try:
+            code, outcome, reply = _process_single_message(store, "standard", msg_id, sender, text, msg_type)
+        except sqlite3.OperationalError as exc:
+            if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Transient database lock; please retry.")
+            raise
         return JSONResponse(status_code=code, content={"status": "ok", "provider": "standard", "outcome": outcome, "reply": reply})
 
     if provider == "meta":
@@ -801,45 +827,49 @@ async def receive_whatsapp_webhook(request: Request):
             for change in entry.get("changes", []) or []:
                 val = change.get("value", {}) or {}
                 if val.get("statuses") or val.get("errors"):
-                    ensure_webhook_schema(store.db_path)
-                    for st in val.get("statuses") or []:
-                        raw_errs = st.get("errors") or []
-                        errs = [
-                            {
-                                "code": e.get("code"),
-                                "title": e.get("title"),
-                                "details": (e.get("error_data") or {}).get("details") or e.get("message"),
-                            }
-                            for e in raw_errs
-                        ]
-                        first_code = errs[0]["code"] if errs else None
-                        first_detail = (
-                            f"{errs[0]['title']}: {errs[0]['details']}"
-                            if errs and errs[0].get("title") and errs[0].get("details")
-                            else (errs[0].get("details") or errs[0].get("title") if errs else None)
-                        )
-                        _record_meta_status_update(
-                            store.db_path,
-                            str(st.get("id") or ""),
-                            str(st.get("status") or ""),
-                            int(first_code) if first_code is not None else None,
-                            first_detail,
-                        )
-                        logger.warning(
-                            "Meta webhook status: id=%s status=%s errors=%s",
-                            st.get("id"),
-                            st.get("status"),
-                            errs,
-                        )
-                    for err in val.get("errors") or []:
-                        logger.warning(
-                            "Meta webhook error: code=%s title=%s details=%s",
-                            err.get("code"),
-                            err.get("title"),
-                            (err.get("error_data") or {}).get("details") or err.get("message"),
-                        )
+                    try:
+                        ensure_webhook_schema(store.db_path)
+                        for st in val.get("statuses") or []:
+                            raw_errs = st.get("errors") or []
+                            errs = [
+                                {
+                                    "code": e.get("code"),
+                                    "title": e.get("title"),
+                                    "details": (e.get("error_data") or {}).get("details") or e.get("message"),
+                                }
+                                for e in raw_errs
+                            ]
+                            first_code = errs[0]["code"] if errs else None
+                            first_detail = (
+                                f"{errs[0]['title']}: {errs[0]['details']}"
+                                if errs and errs[0].get("title") and errs[0].get("details")
+                                else (errs[0].get("details") or errs[0].get("title") if errs else None)
+                            )
+                            _record_meta_status_update(
+                                store.db_path,
+                                str(st.get("id") or ""),
+                                str(st.get("status") or ""),
+                                int(first_code) if first_code is not None else None,
+                                first_detail,
+                            )
+                            logger.warning(
+                                "Meta webhook status: id=%s status=%s errors=%s",
+                                st.get("id"),
+                                st.get("status"),
+                                errs,
+                            )
+                        for err in val.get("errors") or []:
+                            logger.warning(
+                                "Meta webhook error: code=%s title=%s details=%s",
+                                err.get("code"),
+                                err.get("title"),
+                                (err.get("error_data") or {}).get("details") or err.get("message"),
+                            )
+                    except sqlite3.OperationalError as exc:
+                        if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Transient database lock; please retry.")
+                        raise
                     results.append({"outcome": "STATUS_OR_ERROR_IGNORED"})
-                    continue
                 metadata = val.get("metadata") or {}
                 phone_number_id = str(metadata.get("phone_number_id") or "").strip()
                 for msg in val.get("messages", []) or []:
@@ -850,15 +880,17 @@ async def receive_whatsapp_webhook(request: Request):
                     sender = str(msg.get("from") or "")
                     msg_type = str(msg.get("type") or "text")
                     ts_raw = msg.get("timestamp")
-                    if ts_raw is not None:
-                        try:
-                            ts_val = float(ts_raw)
-                            if not math.isfinite(ts_val) or abs(now - ts_val) > 300:
-                                results.append({"message_id": msg_id, "outcome": "STALE_MESSAGE_REJECTED", "reply": "Stale or invalid message timestamp (>300s)."})
-                                continue
-                        except (TypeError, ValueError):
-                            results.append({"message_id": msg_id, "outcome": "INVALID_TIMESTAMP"})
+                    if ts_raw is None:
+                        results.append({"message_id": msg_id, "outcome": "MISSING_TIMESTAMP"})
+                        continue
+                    try:
+                        ts_val = float(ts_raw)
+                        if not math.isfinite(ts_val) or abs(now - ts_val) > 300:
+                            results.append({"message_id": msg_id, "outcome": "STALE_MESSAGE_REJECTED", "reply": "Stale or invalid message timestamp (>300s)."})
                             continue
+                    except (TypeError, ValueError):
+                        results.append({"message_id": msg_id, "outcome": "INVALID_TIMESTAMP"})
+                        continue
                     text = (msg.get("text") or {}).get("body", "") if msg_type == "text" else ""
                     try:
                         _, outcome, reply = _process_single_message(store, "meta", msg_id, sender, text, msg_type)
@@ -868,6 +900,10 @@ async def receive_whatsapp_webhook(request: Request):
                                 phone_number_id, normalize_phone_e164(sender) or sender, reply
                             )
                             _record_meta_reply_result(store.db_path, msg_id, ok, reply_status, wamid, reply_err)
+                    except sqlite3.OperationalError as exc:
+                        if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Transient database lock; please retry.")
+                        raise
                     except Exception as exc:
                         logger.warning("Meta inbound item error: msg_id=%s err=%s (%s)", msg_id, type(exc).__name__, str(exc)[:200])
                         results.append({"message_id": msg_id, "outcome": "ITEM_ERROR", "error": type(exc).__name__})
@@ -915,9 +951,18 @@ def list_whatsapp_webhook_events(
     for r in ev_rows:
         d = dict(r)
         d["sender_masked"] = mask_phone_e164(d.pop("sender_e164", ""))
+        if d.get("raw_text"):
+            d["raw_text"] = re.sub(r"\b((?:CONFIRM|CANCEL)\s+)\d{4}\b", r"\1••••", d["raw_text"], flags=re.IGNORECASE)
         if d.get("reply_preview"):
             d["reply_preview"] = re.sub(r"\b(CONFIRM\s+)\d{4}\b", r"\1••••", d["reply_preview"])
         events.append(d)
+
+    recent_history = []
+    for r in hist_rows:
+        hd = dict(r)
+        if hd.get("confirm_code"):
+            hd["confirm_code"] = "••••"
+        recent_history.append(hd)
 
     pending = []
     for r in pend_rows:
@@ -935,5 +980,5 @@ def list_whatsapp_webhook_events(
         "canonical_bsp_rate_sqft": canonical_proj["active_bsp_rate_sqft"] if canonical_proj else None,
         "events": events,
         "pending_actions": pending,
-        "recent_history": [dict(r) for r in hist_rows],
+        "recent_history": recent_history,
     }

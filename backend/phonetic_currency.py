@@ -5,10 +5,9 @@ speech strings (e.g. "1 crore 97 lakhs rupees") compliant with the Indian number
 """
 
 from decimal import Decimal
-from typing import Union
 
 
-def format_indian_currency_commas(amount: Union[int, float, Decimal]) -> str:
+def format_indian_currency_commas(amount: float | Decimal) -> str:
     """Formats a number into standard Indian comma separation: ₹1,96,86,800."""
     amt = int(round(Decimal(str(amount))))
     s = str(abs(amt))
@@ -29,19 +28,19 @@ def format_indian_currency_commas(amount: Union[int, float, Decimal]) -> str:
     return f"{prefix}₹{res}"
 
 
-def format_indian_crore_decimal(amount: Union[int, float, Decimal]) -> str:
+def format_indian_crore_decimal(amount: float | Decimal) -> str:
     """Formats amount as decimal Crore or Lakh: ₹1.97 Cr or ₹75.00 L."""
     amt = Decimal(str(amount))
-    if abs(amt) >= Decimal("10000000"):
-        cr = amt / Decimal("10000000")
+    if abs(amt) >= Decimal(10000000):
+        cr = amt / Decimal(10000000)
         return f"₹{cr:.2f} Cr"
-    elif abs(amt) >= Decimal("100000"):
-        lakh = amt / Decimal("100000")
+    elif abs(amt) >= Decimal(100000):
+        lakh = amt / Decimal(100000)
         return f"₹{lakh:.2f} L"
     return format_indian_currency_commas(amount)
 
 
-def format_indian_currency_phonetic(amount: Union[int, float, Decimal]) -> str:
+def format_indian_currency_phonetic(amount: float | Decimal) -> str:
     """Converts raw integer amount into natural phonetic Indian speech.
     
     Examples:
@@ -89,8 +88,11 @@ def format_indian_currency_phonetic(amount: Union[int, float, Decimal]) -> str:
         if thousands >= 100:
             lakhs += 1
             thousands = 0
-        lakh_label = "lakh"
-        parts.append(f"{lakhs} {lakh_label}")
+        if lakhs >= 100:
+            parts.append(f"{lakhs // 100} crore")
+            lakhs = lakhs % 100
+        if lakhs > 0:
+            parts.append(f"{lakhs} lakh")
         if thousands > 0:
             parts.append(f"{thousands} thousand")
     elif amt >= 1000:

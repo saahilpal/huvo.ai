@@ -138,8 +138,10 @@ def evaluate_buyer_query(project_data: dict[str, Any], question: str, unit_id: s
         re.search(r"\b(?:open\s*parking|open\s*car\s*parking|parking\s*(?:slot|bay|space))\b|\bparking\b.*\b(?:paisa|alag|charge|cost|buy|purchase|extra)\b", q_lower)
         and "covered" not in q_lower
     )
+    is_booking_amount = bool(re.search(r"\b(?:booking|token)\s+amount\b", q_lower))
     wants_price = bool(
-        re.search(r"\b(?:price|all-inclusive|rate|bsp|total|amount|kitna|kharcha|daam)\b", q_lower)
+        (re.search(r"\b(?:price|all-inclusive|rate|bsp|total|amount|agreement\s*(?:value|cost)|kitna|kharcha|daam)\b", q_lower)
+         and not is_booking_amount)
         or (re.search(r"\b(?:cost|how\s*much)\b", q_lower) and not wants_open_parking)
     )
     wants_subvention = bool(re.search(r"\b(?:subvention|10:90|20:80|payment\s*scheme|payment\s*plan)\b", q_lower))
@@ -281,7 +283,14 @@ def evaluate_buyer_query(project_data: dict[str, Any], question: str, unit_id: s
         label, key = matched_charge
         val = p.get(key)
         formatted = format_indian_currency_commas(val) if val is not None else "Unspecified"
-        if key == "gst_amount":
+        if re.search(r"\bgst\b", q_lower) and re.search(r"\bifms\b", q_lower):
+            ifms_fmt = format_indian_currency_commas(p.get("ifms_total", 0))
+            gst_fmt = format_indian_currency_commas(p.get("gst_amount", 0))
+            answer = (
+                f"No. 5% GST ({gst_fmt}) applies to BSP, EDC/IDC, Covered Car Parking, and Club Membership—"
+                f"IFMS ({ifms_fmt}) is a refundable maintenance security deposit and is excluded from the GST base."
+            )
+        elif key == "gst_amount":
             tax_fmt = format_indian_currency_commas(p.get("total_taxes", 0))
             stamp_fmt = format_indian_currency_commas(p.get("stamp_duty_amount", 0))
             answer = f"For {unit_name}, GST ({p.get('gst_rate_pct', 5.0)}%) is {formatted} and Stamp Duty ({p.get('stamp_duty_pct', 7.0)}%) is {stamp_fmt} (total taxes: {tax_fmt})."
@@ -304,10 +313,20 @@ def evaluate_buyer_query(project_data: dict[str, Any], question: str, unit_id: s
         if total_inr and not str(total_inr).startswith("₹"):
             total_inr = f"₹{total_inr}"
         speech = p.get("phonetic_speech_text", "")
-        answer = (
-            f"The complete all-inclusive price for the {unit_name} is {speech} ({total_inr}). "
-            f"This includes base sale price at ₹{bsp_rate:,}/sq ft, EDC/IDC, covered car parking, club membership, IFMS, {p.get('gst_rate_pct', 5.0)}% GST, and {p.get('stamp_duty_pct', 7.0)}% stamp duty."
-        )
+        if "agreement" in q_lower:
+            sub_fmt = format_indian_currency_commas(p.get("subtotal_before_tax", 0))
+            gst_fmt = format_indian_currency_commas(p.get("gst_amount", 0))
+            sd_fmt = format_indian_currency_commas(p.get("stamp_duty_amount", 0))
+            answer = (
+                f"For the {unit_name}, pre-tax Agreement/Supply Value (BSP + EDC/IDC + Parking + Club + IFMS) is {sub_fmt}, "
+                f"while the All-Inclusive Total is {total_inr} ({speech}) after adding {gst_fmt} GST (5%, excluding IFMS) "
+                f"and {sd_fmt} Stamp Duty (7%)."
+            )
+        else:
+            answer = (
+                f"The complete all-inclusive price for the {unit_name} is {speech} ({total_inr}). "
+                f"This includes base sale price at ₹{bsp_rate:,}/sq ft, EDC/IDC, covered car parking, club membership, IFMS, {p.get('gst_rate_pct', 5.0)}% GST, and {p.get('stamp_duty_pct', 7.0)}% stamp duty."
+            )
         return {
             "status": "success",
             "intent": "pricing",

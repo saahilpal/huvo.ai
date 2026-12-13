@@ -8,19 +8,26 @@ client = TestClient(app)
 
 
 def test_item10_per_session_isolation():
+    sid_a = "11111111-1111-4111-8111-111111111111"
+    sid_b = "22222222-2222-4222-8222-222222222222"
     r1 = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        headers={"X-Session-ID": "sess-alpha-1"},
+        headers={"X-Session-ID": sid_a},
         json={"bulletin_text": "BSP hiked to 9500/sqft"},
     )
     assert r1.status_code == 200
     assert r1.json()["active_bsp_rate_sqft"] == 9500
 
-    r2 = client.get(
-        "/api/v1/projects/PRJ-GGM-79", headers={"X-Session-ID": "sess-beta-2"}
-    )
+    r2 = client.get("/api/v1/projects/PRJ-GGM-79", headers={"X-Session-ID": sid_b})
     assert r2.status_code == 200
     assert r2.json()["project"]["active_bsp_rate_sqft"] == 8600
+
+    r_bad = client.get(
+        "/api/v1/projects/PRJ-GGM-79",
+        headers={"X-Session-ID": "../../etc/passwd"},
+    )
+    assert r_bad.status_code == 400
+    assert r_bad.json()["error_code"] == "ERR_INVALID_SESSION_ID"
 
 
 def test_item10_db_export_admin_token(monkeypatch):
