@@ -657,18 +657,22 @@ def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str
     }
     try:
         resp = httpx.post(url, json=payload, headers=headers, timeout=5.0)
+        logger.warning(
+            "Meta WhatsApp reply response: status=%s phone_number_id=%s recipient=%s body=%s",
+            resp.status_code,
+            phone_number_id,
+            mask_phone_e164(to_e164),
+            (resp.text or "")[:300],
+        )
         if resp.status_code >= 400:
-            logger.warning(
-                "Meta WhatsApp reply failed: status=%s recipient=%s",
-                resp.status_code,
-                mask_phone_e164(to_e164),
-            )
             return False
         return True
     except Exception as exc:
         logger.warning(
-            "Meta WhatsApp reply error: %s recipient=%s",
+            "Meta WhatsApp reply error: %s (%s) phone_number_id=%s recipient=%s",
             type(exc).__name__,
+            str(exc)[:200],
+            phone_number_id,
             mask_phone_e164(to_e164),
         )
         return False
@@ -746,6 +750,28 @@ async def receive_whatsapp_webhook(request: Request):
             for change in entry.get("changes", []) or []:
                 val = change.get("value", {}) or {}
                 if val.get("statuses") or val.get("errors"):
+                    for st in val.get("statuses") or []:
+                        errs = [
+                            {
+                                "code": e.get("code"),
+                                "title": e.get("title"),
+                                "details": (e.get("error_data") or {}).get("details") or e.get("message"),
+                            }
+                            for e in (st.get("errors") or [])
+                        ]
+                        logger.warning(
+                            "Meta webhook status: id=%s status=%s errors=%s",
+                            st.get("id"),
+                            st.get("status"),
+                            errs,
+                        )
+                    for err in val.get("errors") or []:
+                        logger.warning(
+                            "Meta webhook error: code=%s title=%s details=%s",
+                            err.get("code"),
+                            err.get("title"),
+                            (err.get("error_data") or {}).get("details") or err.get("message"),
+                        )
                     results.append({"outcome": "STATUS_OR_ERROR_IGNORED"})
                     continue
                 metadata = val.get("metadata") or {}
@@ -774,6 +800,7 @@ async def receive_whatsapp_webhook(request: Request):
                         if phone_number_id and reply and outcome not in ("DUPLICATE", "UNAUTHORIZED_SENDER"):
                             _send_meta_whatsapp_reply(phone_number_id, normalize_phone_e164(sender) or sender, reply)
                     except Exception as exc:
+                        logger.warning("Meta inbound item error: msg_id=%s err=%s (%s)", msg_id, type(exc).__name__, str(exc)[:200])
                         results.append({"message_id": msg_id, "outcome": "ITEM_ERROR", "error": type(exc).__name__})
 
         return JSONResponse(status_code=200, content={"status": "ok", "provider": "meta", "processed": results})
