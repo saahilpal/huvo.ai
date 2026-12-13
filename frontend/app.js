@@ -1192,18 +1192,41 @@ function initEventListeners() {
   elements.runAuditBtn.addEventListener('click', runAudit);
   elements.exportAuditJsonBtn.addEventListener('click', exportAuditJson);
 
-  // Live Webhook & Price History refresh button
+  // Live Webhook & Price History refresh & auto-poll controls
   const refreshWebhookBtn = document.getElementById('refreshWebhookBtn');
   if (refreshWebhookBtn) {
     refreshWebhookBtn.addEventListener('click', () => {
       loadWebhookAndHistoryFeed(state.currentProjectId);
     });
   }
+  const autoRefreshToggle = document.getElementById('webhookAutoRefresh');
+  let webhookPollTimer = null;
+  if (autoRefreshToggle) {
+    autoRefreshToggle.addEventListener('change', () => {
+      if (webhookPollTimer) {
+        clearInterval(webhookPollTimer);
+        webhookPollTimer = null;
+      }
+      if (autoRefreshToggle.checked) {
+        webhookPollTimer = setInterval(() => {
+          loadWebhookAndHistoryFeed(state.currentProjectId);
+        }, 10000);
+      }
+    });
+  }
+}
+
+function formatEpochTime(epochSec) {
+  if (!epochSec) return '—';
+  const d = new Date(Number(epochSec) * 1000);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 async function loadWebhookAndHistoryFeed(projectId) {
   const storageBadge = document.getElementById('webhookStorageModeBadge');
   const bspBadge = document.getElementById('webhookCanonicalBspBadge');
+  const lastUpdatedEl = document.getElementById('webhookLastUpdated');
   const eventsList = document.getElementById('webhookEventsList');
   const historyBody = document.getElementById('priceHistoryBody');
   if (!eventsList || !historyBody) return;
@@ -1227,6 +1250,9 @@ async function loadWebhookAndHistoryFeed(projectId) {
         const bsp = evData.canonical_bsp_rate_sqft;
         bspBadge.textContent = bsp != null ? `${projectId} BSP: ₹${Number(bsp).toLocaleString('en-IN')}/sq ft` : 'BSP: —';
       }
+      if (lastUpdatedEl) {
+        lastUpdatedEl.textContent = `Updated: ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      }
 
       eventsList.innerHTML = '';
       const events = evData.events || [];
@@ -1238,24 +1264,49 @@ async function loadWebhookAndHistoryFeed(projectId) {
           const row = createEl('div', 'p-2.5 bg-amber-50/60 border border-amber-200 rounded flex items-center justify-between gap-2');
           const left = createEl('div', 'min-w-0');
           left.appendChild(createEl('div', 'font-medium text-gray-900 truncate', `${p.project_id} · ${p.field_name} -> ₹${p.new_value_dec}`));
-          left.appendChild(createEl('div', 'text-[11px] text-gray-500', `${p.sender_masked || 'masked'} · attempts: ${p.attempts || 0}/3`));
+          left.appendChild(createEl('div', 'text-[11px] text-gray-500', `${p.sender_masked || 'masked'} · attempts: ${p.attempts || 0}/3 · ${formatEpochTime(p.created_at)}`));
           const badge = createEl('span', 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 shrink-0', p.status || 'PENDING');
           row.appendChild(left);
           row.appendChild(badge);
           eventsList.appendChild(row);
         });
 
-        events.slice(0, 5).forEach((ev) => {
-          const row = createEl('div', 'p-2.5 bg-gray-50 border border-gray-200 rounded flex items-start justify-between gap-2');
+        events.slice(0, 6).forEach((ev) => {
+          const row = createEl('div', 'p-2.5 bg-gray-50 border border-gray-200 rounded space-y-1.5');
+          const top = createEl('div', 'flex items-start justify-between gap-2');
           const left = createEl('div', 'min-w-0');
           left.appendChild(createEl('div', 'font-medium text-gray-900 truncate', ev.raw_text || ev.outcome || 'Webhook event'));
-          left.appendChild(createEl('div', 'text-[11px] text-gray-500', `${ev.provider} · ${ev.sender_masked || 'masked'} · ${ev.outcome}`));
-          const badgeCls = ev.outcome === 'CONFIRMED' || ev.outcome === 'STAGED'
-            ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0'
-            : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 shrink-0';
-          const badge = createEl('span', badgeCls, ev.outcome || 'LOGGED');
-          row.appendChild(left);
-          row.appendChild(badge);
+          left.appendChild(createEl('div', 'text-[11px] text-gray-500', `${ev.provider} · ${ev.sender_masked || 'masked'} · ${formatEpochTime(ev.received_at)}`));
+
+          const badges = createEl('div', 'flex flex-wrap items-center gap-1 shrink-0');
+          const outcomeCls = ev.outcome === 'CONFIRMED' || ev.outcome === 'STAGED' || ev.outcome === 'HELP'
+            ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700';
+          badges.appendChild(createEl('span', outcomeCls, ev.outcome || 'LOGGED'));
+
+          if (ev.delivery_status) {
+            const dsUpper = String(ev.delivery_status).toUpperCase();
+            const dsLabel = ev.delivery_error_code ? `${dsUpper} ${ev.delivery_error_code}` : dsUpper;
+            const dsCls = dsUpper === 'FAILED'
+              ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200'
+              : dsUpper === 'DELIVERED' || dsUpper === 'READ'
+                ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200';
+            badges.appendChild(createEl('span', dsCls, dsLabel));
+          }
+
+          top.appendChild(left);
+          top.appendChild(badges);
+          row.appendChild(top);
+
+          if (ev.reply_preview) {
+            row.appendChild(createEl('div', 'text-[11px] text-gray-600 line-clamp-2', `Reply: ${ev.reply_preview}`));
+          }
+          if (ev.delivery_error_detail || ev.reply_error) {
+            row.appendChild(createEl('div', 'text-[11px] text-rose-700 bg-rose-50 px-2 py-1 rounded border border-rose-200 break-words', ev.delivery_error_detail || ev.reply_error));
+          } else if (ev.outbound_wamid) {
+            row.appendChild(createEl('div', 'text-[10px] font-mono text-gray-400 truncate', `wamid: ${ev.outbound_wamid}`));
+          }
           eventsList.appendChild(row);
         });
       }
@@ -1271,7 +1322,7 @@ async function loadWebhookAndHistoryFeed(projectId) {
       if (items.length === 0) {
         const tr = document.createElement('tr');
         const td = createEl('td', 'px-2.5 py-3 text-gray-500', 'No price history rows yet.');
-        td.colSpan = 3;
+        td.colSpan = 4;
         tr.appendChild(td);
         historyBody.appendChild(tr);
       } else {
@@ -1280,8 +1331,9 @@ async function loadWebhookAndHistoryFeed(projectId) {
           const unitLabel = h.unit_type ? `${h.unit_type} · ${h.field_name}` : h.field_name;
           tr.appendChild(createEl('td', 'px-2.5 py-2 font-medium text-gray-900', unitLabel));
           const changeText = h.old_value_dec ? `₹${h.old_value_dec} -> ₹${h.new_value_dec}` : `₹${h.new_value_dec}`;
-          tr.appendChild(createEl('td', 'px-2.5 py-2 tabular-nums text-gray-700', changeText));
-          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-500', `${h.source} (v${h.project_version})`));
+          tr.appendChild(createEl('td', 'px-2.5 py-2 tabular-nums text-gray-700 whitespace-nowrap', changeText));
+          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-500 whitespace-nowrap', `${h.source} (v${h.project_version})`));
+          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-400 whitespace-nowrap', formatEpochTime(h.created_at)));
           historyBody.appendChild(tr);
         });
       }
@@ -1289,7 +1341,7 @@ async function loadWebhookAndHistoryFeed(projectId) {
       historyBody.innerHTML = '';
       const tr = document.createElement('tr');
       const td = createEl('td', 'px-2.5 py-3 text-rose-700 bg-rose-50', `Price history unavailable (HTTP ${historyResp.status}).`);
-      td.colSpan = 3;
+      td.colSpan = 4;
       tr.appendChild(td);
       historyBody.appendChild(tr);
     }

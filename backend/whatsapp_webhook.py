@@ -94,8 +94,16 @@ def ensure_webhook_schema(db_path: Path) -> None:
                 http_status INTEGER NOT NULL,
                 reply_preview TEXT NOT NULL,
                 received_at REAL NOT NULL,
+                outbound_wamid TEXT,
+                reply_http_status INTEGER,
+                reply_error TEXT,
+                delivery_status TEXT,
+                delivery_error_code INTEGER,
+                delivery_error_detail TEXT,
+                delivery_updated_at REAL,
                 PRIMARY KEY (provider, message_id)
             );
+            CREATE INDEX IF NOT EXISTS idx_webhook_events_wamid ON whatsapp_webhook_events(outbound_wamid);
 
             CREATE TABLE IF NOT EXISTS whatsapp_pending_actions (
                 action_id TEXT PRIMARY KEY,
@@ -132,6 +140,20 @@ def ensure_webhook_schema(db_path: Path) -> None:
             """
         )
         conn.execute("BEGIN IMMEDIATE")
+        existing_cols = {
+            r[1] for r in conn.execute("PRAGMA table_info(whatsapp_webhook_events)").fetchall()
+        }
+        for col_name, col_type in (
+            ("outbound_wamid", "TEXT"),
+            ("reply_http_status", "INTEGER"),
+            ("reply_error", "TEXT"),
+            ("delivery_status", "TEXT"),
+            ("delivery_error_code", "INTEGER"),
+            ("delivery_error_detail", "TEXT"),
+            ("delivery_updated_at", "REAL"),
+        ):
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE whatsapp_webhook_events ADD COLUMN {col_name} {col_type}")
         now = time.time()
         env_senders = [s.strip() for s in os.environ.get("HUVO_AUTHORIZED_SENDERS", "").split(",") if s.strip()]
         if env_senders:
@@ -598,15 +620,17 @@ def _process_single_message(
         conn.close()
 
 
-def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str) -> bool:
+def _send_meta_whatsapp_reply(
+    phone_number_id: str, to_e164: str, body_text: str
+) -> tuple[bool, int | None, str | None, str | None]:
     """Send a 2-way text reply via Meta WhatsApp Cloud API. Fails soft so webhook ACK stays 200 OK."""
     token = os.environ.get("HUVO_META_ACCESS_TOKEN", "").strip()
     if not token or not phone_number_id or not to_e164 or not body_text:
-        return False
+        return False, None, None, None
 
     recipient = to_e164.lstrip("+").strip()
     if not recipient:
-        return False
+        return False, None, None, None
 
     url = f"https://graph.facebook.com/v21.0/{phone_number_id}/messages"
     payload = {
@@ -621,17 +645,27 @@ def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str
     }
     try:
         resp = httpx.post(url, json=payload, headers=headers, timeout=2.5)
+        body_snippet = (resp.text or "")[:300]
         logger.warning(
             "Meta WhatsApp reply response: status=%s phone_number_id=%s recipient=%s body=%s",
             resp.status_code,
             phone_number_id,
             mask_phone_e164(to_e164),
-            (resp.text or "")[:300],
+            body_snippet,
         )
-        if resp.status_code >= 400:
-            return False
-        return True
+        wamid = None
+        if resp.status_code < 400:
+            try:
+                parsed = json.loads(resp.text or "{}")
+                msgs = parsed.get("messages") or []
+                if msgs and isinstance(msgs[0], dict):
+                    wamid = msgs[0].get("id")
+            except Exception:
+                wamid = None
+            return True, resp.status_code, wamid, None
+        return False, resp.status_code, None, body_snippet or f"HTTP {resp.status_code}"
     except Exception as exc:
+        err_msg = f"{type(exc).__name__}: {str(exc)[:180]}"
         logger.warning(
             "Meta WhatsApp reply error: %s (%s) phone_number_id=%s recipient=%s",
             type(exc).__name__,
@@ -639,7 +673,74 @@ def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str
             phone_number_id,
             mask_phone_e164(to_e164),
         )
-        return False
+        return False, None, None, err_msg
+
+
+def _record_meta_reply_result(
+    db_path: Path,
+    message_id: str,
+    ok: bool,
+    reply_status: int | None,
+    outbound_wamid: str | None,
+    reply_error: str | None,
+) -> None:
+    if reply_status is None and reply_error is None:
+        return
+    conn = _get_db_conn(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        delivery_status = "accepted" if (ok and outbound_wamid) else ("failed" if reply_error else None)
+        conn.execute(
+            """
+            UPDATE whatsapp_webhook_events
+               SET outbound_wamid = COALESCE(?, outbound_wamid),
+                   reply_http_status = ?,
+                   reply_error = ?,
+                   delivery_status = COALESCE(?, delivery_status),
+                   delivery_updated_at = ?
+             WHERE provider = 'meta' AND message_id = ?
+            """,
+            (outbound_wamid, reply_status, reply_error, delivery_status, time.time(), message_id),
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def _record_meta_status_update(
+    db_path: Path,
+    wamid: str,
+    delivery_status: str,
+    error_code: int | None,
+    error_detail: str | None,
+) -> None:
+    if not wamid or not delivery_status:
+        return
+    conn = _get_db_conn(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            """
+            UPDATE whatsapp_webhook_events
+               SET delivery_status = ?,
+                   delivery_error_code = COALESCE(?, delivery_error_code),
+                   delivery_error_detail = COALESCE(?, delivery_error_detail),
+                   delivery_updated_at = ?
+             WHERE outbound_wamid = ?
+            """,
+            (delivery_status, error_code, error_detail, time.time(), wamid),
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
 
 
 @router.get("/api/v1/webhooks/whatsapp")
@@ -700,15 +801,30 @@ async def receive_whatsapp_webhook(request: Request):
             for change in entry.get("changes", []) or []:
                 val = change.get("value", {}) or {}
                 if val.get("statuses") or val.get("errors"):
+                    ensure_webhook_schema(store.db_path)
                     for st in val.get("statuses") or []:
+                        raw_errs = st.get("errors") or []
                         errs = [
                             {
                                 "code": e.get("code"),
                                 "title": e.get("title"),
                                 "details": (e.get("error_data") or {}).get("details") or e.get("message"),
                             }
-                            for e in (st.get("errors") or [])
+                            for e in raw_errs
                         ]
+                        first_code = errs[0]["code"] if errs else None
+                        first_detail = (
+                            f"{errs[0]['title']}: {errs[0]['details']}"
+                            if errs and errs[0].get("title") and errs[0].get("details")
+                            else (errs[0].get("details") or errs[0].get("title") if errs else None)
+                        )
+                        _record_meta_status_update(
+                            store.db_path,
+                            str(st.get("id") or ""),
+                            str(st.get("status") or ""),
+                            int(first_code) if first_code is not None else None,
+                            first_detail,
+                        )
                         logger.warning(
                             "Meta webhook status: id=%s status=%s errors=%s",
                             st.get("id"),
@@ -748,7 +864,10 @@ async def receive_whatsapp_webhook(request: Request):
                         _, outcome, reply = _process_single_message(store, "meta", msg_id, sender, text, msg_type)
                         results.append({"message_id": msg_id, "outcome": outcome, "reply": reply})
                         if phone_number_id and reply and outcome not in ("DUPLICATE", "UNAUTHORIZED_SENDER"):
-                            _send_meta_whatsapp_reply(phone_number_id, normalize_phone_e164(sender) or sender, reply)
+                            ok, reply_status, wamid, reply_err = _send_meta_whatsapp_reply(
+                                phone_number_id, normalize_phone_e164(sender) or sender, reply
+                            )
+                            _record_meta_reply_result(store.db_path, msg_id, ok, reply_status, wamid, reply_err)
                     except Exception as exc:
                         logger.warning("Meta inbound item error: msg_id=%s err=%s (%s)", msg_id, type(exc).__name__, str(exc)[:200])
                         results.append({"message_id": msg_id, "outcome": "ITEM_ERROR", "error": type(exc).__name__})
@@ -765,11 +884,20 @@ def list_whatsapp_webhook_events(
 ):
     """Returns recent webhook events & pending actions with masked E.164 numbers."""
     store = _get_store()
+    if not store.get_projects():
+        store.seed_all_fixtures()
     ensure_webhook_schema(store.db_path)
     conn = _get_db_conn(store.db_path)
     try:
         ev_rows = conn.execute(
-            "SELECT provider, message_id, sender_e164, project_id, raw_text, outcome, http_status, reply_preview, received_at FROM whatsapp_webhook_events ORDER BY received_at DESC LIMIT ?",
+            """
+            SELECT provider, message_id, sender_e164, project_id, raw_text, outcome,
+                   http_status, reply_preview, received_at, outbound_wamid,
+                   reply_http_status, reply_error, delivery_status,
+                   delivery_error_code, delivery_error_detail, delivery_updated_at
+              FROM whatsapp_webhook_events
+             ORDER BY received_at DESC LIMIT ?
+            """,
             (limit,),
         ).fetchall()
         pend_rows = conn.execute(

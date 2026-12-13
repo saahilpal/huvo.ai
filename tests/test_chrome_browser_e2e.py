@@ -361,6 +361,9 @@ def run_chrome_e2e_tests():
 
             webhook_card = page.locator("#webhookFeedCard")
             record_test("Live Webhook & Price History Card Visible", webhook_card.is_visible(), "#webhookFeedCard visible in Step 1")
+            bsp_badge_text = page.locator("#webhookCanonicalBspBadge").inner_text()
+            record_test("Canonical BSP Badge Populated", "8,600" in bsp_badge_text, bsp_badge_text)
+            record_test("Webhook Auto-Refresh Control Visible", page.locator("#webhookAutoRefresh").is_visible(), "#webhookAutoRefresh visible")
 
             page.set_viewport_size({"width": 375, "height": 812})
             page.wait_for_timeout(300)

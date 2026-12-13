@@ -421,7 +421,7 @@ def test_meta_two_way_reply_sends_and_skips_when_unset(webhook_client, monkeypat
     assert r_unset.json()["processed"][0]["outcome"] == "HELP"
     assert calls == []
 
-    # 2. Token set -> BSP 8900 triggers outbound reply with CONFIRM <code>
+    # 2. Token set -> BSP 8900 triggers outbound reply with CONFIRM <code> and persists wamid + accepted status
     monkeypatch.setenv("HUVO_META_ACCESS_TOKEN", "meta-secret-token-xyz")
     r_bsp = _post_meta_text(
         client, "919999999999", "BSP 8900", "meta-bsp-1", phone_number_id="555123456"
@@ -431,6 +431,65 @@ def test_meta_two_way_reply_sends_and_skips_when_unset(webhook_client, monkeypat
     assert proc["outcome"] == "STAGED"
     assert "CONFIRM" in proc["reply"]
     assert "meta-secret-token-xyz" not in r_bsp.text
+
+    ev_after_send = client.get(
+        "/api/v1/webhooks/whatsapp/events?project_id=PRJ-GGM-79"
+    ).json()
+    assert ev_after_send["canonical_bsp_rate_sqft"] == 8600
+    staged_ev = next(
+        e for e in ev_after_send["events"] if e["message_id"] == "meta-bsp-1"
+    )
+    assert staged_ev["outbound_wamid"] == "wamid.mock.1"
+    assert staged_ev["reply_http_status"] == 200
+    assert staged_ev["delivery_status"] == "accepted"
+
+    # 2b. Async Meta statuses[] failure (131031) updates matching outbound_wamid row in SQLite
+    status_payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "statuses": [
+                                {
+                                    "id": "wamid.mock.1",
+                                    "status": "failed",
+                                    "errors": [
+                                        {
+                                            "code": 131031,
+                                            "title": "Business Account locked",
+                                            "error_data": {
+                                                "details": "Business account has been locked."
+                                            },
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    status_body = json.dumps(status_payload).encode("utf-8")
+    r_st = client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=status_body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": _sign_meta(status_body, RAW_SECRET),
+        },
+    )
+    assert r_st.status_code == 200
+    ev_after_fail = client.get(
+        "/api/v1/webhooks/whatsapp/events?project_id=PRJ-GGM-79"
+    ).json()
+    failed_ev = next(
+        e for e in ev_after_fail["events"] if e["message_id"] == "meta-bsp-1"
+    )
+    assert failed_ev["delivery_status"] == "failed"
+    assert failed_ev["delivery_error_code"] == 131031
+    assert "Business Account locked" in failed_ev["delivery_error_detail"]
 
     assert len(calls) == 1
     c = calls[0]
