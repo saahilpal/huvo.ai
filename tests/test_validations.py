@@ -1,8 +1,7 @@
 """Comprehensive test suite for strict input validations & edge-case guards (Rules 1 - 8)."""
 
-import pytest
-from fastapi.testclient import TestClient
 from app import app, store
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -14,14 +13,18 @@ def setup_module():
 # 1. Empty / whitespace-only update: Reject with HTTP 400 (ERR_EMPTY_UPDATE)
 def test_validation_empty_and_whitespace_update():
     # Empty string
-    resp = client.post("/api/v1/projects/PRJ-GGM-79/recompile", json={"whatsapp_text": ""})
+    resp = client.post(
+        "/api/v1/projects/PRJ-GGM-79/recompile", json={"whatsapp_text": ""}
+    )
     assert resp.status_code == 400
     err = resp.json()
     assert err["error_code"] == "ERR_EMPTY_UPDATE"
     assert "Enter a price or inventory update" in err["message"]
 
     # Whitespace only
-    resp2 = client.post("/api/v1/projects/PRJ-GGM-79/recompile", json={"bulletin_text": "   \n\t  "})
+    resp2 = client.post(
+        "/api/v1/projects/PRJ-GGM-79/recompile", json={"bulletin_text": "   \n\t  "}
+    )
     assert resp2.status_code == 400
     err2 = resp2.json()
     assert err2["error_code"] == "ERR_EMPTY_UPDATE"
@@ -31,7 +34,9 @@ def test_validation_empty_and_whitespace_update():
 def test_validation_oversized_text_payload():
     large_text = "BSP hiked to 8600. " * 150  # ~2,850 characters
     assert len(large_text) > 2000
-    resp = client.post("/api/v1/projects/PRJ-GGM-79/recompile", json={"update_text": large_text})
+    resp = client.post(
+        "/api/v1/projects/PRJ-GGM-79/recompile", json={"update_text": large_text}
+    )
     assert resp.status_code == 413
     err = resp.json()
     assert err["error_code"] == "ERR_PAYLOAD_TOO_LARGE"
@@ -43,7 +48,7 @@ def test_validation_file_upload_limits():
     # Unsupported extension (.exe)
     resp_bad_ext = client.post(
         "/api/v1/projects/PRJ-GGM-79/upload-document?filename=malicious.exe",
-        content=b"some binary content"
+        content=b"some binary content",
     )
     assert resp_bad_ext.status_code == 400
     assert resp_bad_ext.json()["error_code"] == "ERR_UNSUPPORTED_FILE_TYPE"
@@ -52,15 +57,18 @@ def test_validation_file_upload_limits():
     oversized_content = b"0" * (2 * 1024 * 1024 + 100)
     resp_large = client.post(
         "/api/v1/projects/PRJ-GGM-79/upload-document?filename=brochure.pdf",
-        content=oversized_content
+        content=oversized_content,
     )
     assert resp_large.status_code == 413
-    assert resp_large.json()["error_code"] in ["ERR_FILE_TOO_LARGE", "ERR_PAYLOAD_TOO_LARGE"]
+    assert resp_large.json()["error_code"] in [
+        "ERR_FILE_TOO_LARGE",
+        "ERR_PAYLOAD_TOO_LARGE",
+    ]
 
     # Valid upload within limits
     resp_valid = client.post(
         "/api/v1/projects/PRJ-GGM-79/upload-document?filename=cost_sheet.csv",
-        content=b"Category,Item,Basis,Rate_INR\nBSP,Base Price,Super,8600"
+        content=b"Category,Item,Basis,Rate_INR\nBSP,Base Price,Super,8600",
     )
     assert resp_valid.status_code == 200
     assert resp_valid.json()["status"] == "success"
@@ -71,7 +79,7 @@ def test_validation_absurd_and_negative_rates():
     # Negative rate
     resp_neg = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={"bulletin_text": "BSP revised to -500/sqft for Tower A"}
+        json={"bulletin_text": "BSP revised to -500/sqft for Tower A"},
     )
     assert resp_neg.status_code == 422
     err_neg = resp_neg.json()
@@ -80,7 +88,7 @@ def test_validation_absurd_and_negative_rates():
     # Rate below minimum (₹500 < ₹1,000)
     resp_low = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={"bulletin_text": "BSP rate is now 500 per sqft"}
+        json={"bulletin_text": "BSP rate is now 500 per sqft"},
     )
     assert resp_low.status_code == 422
     assert resp_low.json()["error_code"] == "ERR_INVALID_PRICE_RANGE"
@@ -88,7 +96,7 @@ def test_validation_absurd_and_negative_rates():
     # Rate above maximum (₹250,000 > ₹200,000)
     resp_high = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={"bulletin_text": "Ultra luxury BSP hiked to 250000 per sqft"}
+        json={"bulletin_text": "Ultra luxury BSP hiked to 250000 per sqft"},
     )
     assert resp_high.status_code == 422
     assert resp_high.json()["error_code"] == "ERR_INVALID_PRICE_RANGE"
@@ -99,7 +107,7 @@ def test_validation_statutory_override_blocked():
     # Attempt 1: Carpet area alteration
     resp1 = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={"bulletin_text": "Change RERA carpet area to 1850 sq ft for 3BHK"}
+        json={"bulletin_text": "Change RERA carpet area to 1850 sq ft for 3BHK"},
     )
     assert resp1.status_code == 200
     data1 = resp1.json()
@@ -115,7 +123,7 @@ def test_validation_statutory_override_blocked():
     # Attempt 2: Selling open parking
     resp2 = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={"bulletin_text": "Sell open parking for 3 lakh each"}
+        json={"bulletin_text": "Sell open parking for 3 lakh each"},
     )
     assert resp2.status_code == 200
     data2 = resp2.json()
@@ -134,7 +142,9 @@ def test_validation_gibberish_text_no_change():
 
     resp = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={"bulletin_text": "hello test 123 good morning everyone hope you have a nice day"}
+        json={
+            "bulletin_text": "hello test 123 good morning everyone hope you have a nice day"
+        },
     )
     assert resp.status_code == 200
     data = resp.json()
@@ -154,7 +164,7 @@ def test_validation_invalid_ids():
 
     resp_recompile_bad = client.post(
         "/api/v1/projects/PRJ-NON-EXISTENT/recompile",
-        json={"bulletin_text": "BSP hiked to 8800"}
+        json={"bulletin_text": "BSP hiked to 8800"},
     )
     assert resp_recompile_bad.status_code == 404
     assert resp_recompile_bad.json()["error_code"] == "ERR_PROJECT_NOT_FOUND"
