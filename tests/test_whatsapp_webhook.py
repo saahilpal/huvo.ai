@@ -372,3 +372,153 @@ def test_env_driven_authorized_senders_deactivates_removed(webhook_client, monke
     assert r_old.json()["outcome"] == "UNAUTHORIZED_SENDER"
     r_new = _post_std(client, "+918888888888", "HELP", "m-auth-new")
     assert r_new.json()["outcome"] == "HELP"
+
+
+def _post_meta_text(
+    client,
+    sender: str,
+    text: str,
+    msg_id: str,
+    phone_number_id: str = "106540352242922",
+):
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {
+                                "phone_number_id": phone_number_id,
+                                "display_phone_number": "15550783881",
+                            },
+                            "messages": [
+                                {
+                                    "id": msg_id,
+                                    "from": sender,
+                                    "type": "text",
+                                    "timestamp": str(int(time.time())),
+                                    "text": {"body": text},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    body = json.dumps(payload).encode("utf-8")
+    return client.post(
+        "/api/v1/webhooks/whatsapp",
+        content=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": _sign_meta(body, RAW_SECRET),
+        },
+    )
+
+
+def test_meta_two_way_reply_sends_and_skips_when_unset(webhook_client, monkeypatch):
+    client, _ = webhook_client
+    import httpx
+
+    calls = []
+
+    class DummyResp:
+        status_code = 200
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        calls.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
+        return DummyResp()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+
+    # 1. Token unset -> no outbound HTTP call, webhook still succeeds
+    monkeypatch.delenv("HUVO_META_ACCESS_TOKEN", raising=False)
+    r_unset = _post_meta_text(client, "919999999999", "HELP", "meta-unset-1")
+    assert r_unset.status_code == 200
+    assert r_unset.json()["processed"][0]["outcome"] == "HELP"
+    assert calls == []
+
+    # 2. Token set -> BSP 8900 triggers outbound reply with CONFIRM <code>
+    monkeypatch.setenv("HUVO_META_ACCESS_TOKEN", "meta-secret-token-xyz")
+    r_bsp = _post_meta_text(
+        client, "919999999999", "BSP 8900", "meta-bsp-1", phone_number_id="555123456"
+    )
+    assert r_bsp.status_code == 200
+    proc = r_bsp.json()["processed"][0]
+    assert proc["outcome"] == "STAGED"
+    assert "CONFIRM" in proc["reply"]
+    assert "meta-secret-token-xyz" not in r_bsp.text
+
+    assert len(calls) == 1
+    c = calls[0]
+    assert c["url"] == "https://graph.facebook.com/v21.0/555123456/messages"
+    assert c["headers"]["Authorization"] == "Bearer meta-secret-token-xyz"
+    assert c["json"]["messaging_product"] == "whatsapp"
+    assert c["json"]["to"] == "919999999999"
+    assert c["json"]["type"] == "text"
+    assert "CONFIRM" in c["json"]["text"]["body"]
+
+    # 3. Duplicate and unauthorized sender do NOT trigger outbound HTTP calls
+    r_dup = _post_meta_text(
+        client, "919999999999", "BSP 8900", "meta-bsp-1", phone_number_id="555123456"
+    )
+    assert r_dup.status_code == 200
+    assert r_dup.json()["processed"][0]["outcome"] == "DUPLICATE"
+
+    r_unauth = _post_meta_text(
+        client, "917777777777", "HELP", "meta-unauth-1", phone_number_id="555123456"
+    )
+    assert r_unauth.status_code == 200
+    assert r_unauth.json()["processed"][0]["outcome"] == "UNAUTHORIZED_SENDER"
+    assert len(calls) == 1
+
+
+def test_meta_two_way_reply_failure_does_not_break_ack_or_commit_and_no_secret_leak(
+    webhook_client, monkeypatch, caplog
+):
+    client, test_store = webhook_client
+    import logging
+
+    import httpx
+
+    caplog.set_level(logging.WARNING)
+    secret_tok = "EAAG-super-secret-token-999"
+    monkeypatch.setenv("HUVO_META_ACCESS_TOKEN", secret_tok)
+
+    # Case A: Graph API returns 500
+    class ErrResp:
+        status_code = 500
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: ErrResp())
+    r_500 = _post_meta_text(client, "919999999999", "BSP 8900", "meta-err-500")
+    assert r_500.status_code == 200
+    assert r_500.json()["processed"][0]["outcome"] == "STAGED"
+    assert secret_tok not in r_500.text
+
+    # Verify SQLite state was still committed (event + pending action exist)
+    ev = client.get("/api/v1/webhooks/whatsapp/events?project_id=PRJ-GGM-79").json()
+    assert any(
+        e["message_id"] == "meta-err-500" and e["outcome"] == "STAGED"
+        for e in ev["events"]
+    )
+    assert any(
+        p["new_value_dec"] == "8900" and p["status"] == "PENDING"
+        for p in ev["pending_actions"]
+    )
+
+    # Case B: Network timeout exception
+    def raise_timeout(*a, **kw):
+        raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr(httpx, "post", raise_timeout)
+    r_to = _post_meta_text(client, "919999999999", "HELP", "meta-err-timeout")
+    assert r_to.status_code == 200
+    assert r_to.json()["processed"][0]["outcome"] == "HELP"
+    assert secret_tok not in r_to.text
+
+    # Verify logs never leak the token or unmasked phone number
+    log_text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret_tok not in log_text
+    assert "919999999999" not in log_text
+    assert test_store.get_project("PRJ-GGM-79")["active_bsp_rate_sqft"] == 8600

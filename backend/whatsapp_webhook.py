@@ -16,6 +16,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import logging
 import math
 import os
 import re
@@ -31,6 +32,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
+import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 
@@ -43,6 +45,7 @@ from backend.truth_store import TruthStore
 from backend.whatsapp_extractor import check_statutory_override
 
 router = APIRouter(tags=["WhatsApp Webhooks"])
+logger = logging.getLogger(__name__)
 
 _store_getter: Callable[[], TruthStore] | None = None
 
@@ -631,6 +634,46 @@ def _process_single_message(
         conn.close()
 
 
+def _send_meta_whatsapp_reply(phone_number_id: str, to_e164: str, body_text: str) -> bool:
+    """Send a 2-way text reply via Meta WhatsApp Cloud API. Fails soft so webhook ACK stays 200 OK."""
+    token = os.environ.get("HUVO_META_ACCESS_TOKEN", "").strip()
+    if not token or not phone_number_id or not to_e164 or not body_text:
+        return False
+
+    recipient = to_e164.lstrip("+").strip()
+    if not recipient:
+        return False
+
+    url = f"https://graph.facebook.com/v21.0/{phone_number_id}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": recipient,
+        "type": "text",
+        "text": {"body": body_text[:4096]},
+    }
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    try:
+        resp = httpx.post(url, json=payload, headers=headers, timeout=5.0)
+        if resp.status_code >= 400:
+            logger.warning(
+                "Meta WhatsApp reply failed: status=%s recipient=%s",
+                resp.status_code,
+                mask_phone_e164(to_e164),
+            )
+            return False
+        return True
+    except Exception as exc:
+        logger.warning(
+            "Meta WhatsApp reply error: %s recipient=%s",
+            type(exc).__name__,
+            mask_phone_e164(to_e164),
+        )
+        return False
+
+
 def _twiml_response(message_text: str) -> Response:
     cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", message_text or "")
     if len(cleaned) > 1500:
@@ -705,6 +748,8 @@ async def receive_whatsapp_webhook(request: Request):
                 if val.get("statuses") or val.get("errors"):
                     results.append({"outcome": "STATUS_OR_ERROR_IGNORED"})
                     continue
+                metadata = val.get("metadata") or {}
+                phone_number_id = str(metadata.get("phone_number_id") or "").strip()
                 for msg in val.get("messages", []) or []:
                     msg_id = str(msg.get("id") or "").strip()
                     if not msg_id:
@@ -726,6 +771,8 @@ async def receive_whatsapp_webhook(request: Request):
                     try:
                         _, outcome, reply = _process_single_message(store, "meta", msg_id, sender, text, msg_type)
                         results.append({"message_id": msg_id, "outcome": outcome, "reply": reply})
+                        if phone_number_id and reply and outcome not in ("DUPLICATE", "UNAUTHORIZED_SENDER"):
+                            _send_meta_whatsapp_reply(phone_number_id, normalize_phone_e164(sender) or sender, reply)
                     except Exception as exc:
                         results.append({"message_id": msg_id, "outcome": "ITEM_ERROR", "error": type(exc).__name__})
 
