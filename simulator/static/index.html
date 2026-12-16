@@ -9,59 +9,79 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <main class="chat-shell" aria-label="WhatsApp Business Chat">
-    <header class="chat-header">
-      <div class="contact-info">
-        <div class="avatar" aria-hidden="true">HF</div>
-        <div class="contact-meta">
-          <div class="contact-name-row">
-            <h1 class="contact-name">Huvo Fact Engine</h1>
-            <svg class="verified-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M8 1.2l1.68 1.15 2.02-.17.64 1.93 1.65 1.19-.54 1.96.54 1.96-1.65 1.19-.64 1.93-2.02-.17L8 14.8l-1.68-1.15-2.02.17-.64-1.93-1.65-1.19.54-1.96-.54-1.96 1.65-1.19.64-1.93 2.02.17L8 1.2zm3.07 4.78a.65.65 0 0 0-.92 0L7.15 8.98 5.85 7.68a.65.65 0 1 0-.92.92l1.76 1.76a.65.65 0 0 0 .92 0l3.46-3.46a.65.65 0 0 0 0-.92z" />
-            </svg>
+  <main id="simWaApp" class="wa-app is-chat-open" aria-label="WhatsApp Business Inbox">
+    <aside id="simInboxPane" class="inbox-pane" aria-label="Property chats">
+      <header class="inbox-header">
+        <div class="inbox-brand">
+          <div class="avatar avatar-sm" aria-hidden="true">HF</div>
+          <div>
+            <div class="inbox-title">Chats</div>
+            <div class="inbox-subtitle">2 properties</div>
           </div>
-          <div class="contact-status" id="simContactStatus">Business Account</div>
         </div>
+      </header>
+      <div id="simInboxList" class="inbox-list" role="list"></div>
+    </aside>
+
+    <section class="chat-shell" aria-label="WhatsApp Business Chat">
+      <header class="chat-header">
+        <div class="contact-info">
+          <button id="simBackBtn" class="back-btn" type="button" aria-label="Back to chats">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+            </svg>
+          </button>
+          <div id="simContactAvatar" class="avatar" aria-hidden="true">S7</div>
+          <div class="contact-meta">
+            <div class="contact-name-row">
+              <h1 id="simContactName" class="contact-name">Sector 79 Heights, Gurugram</h1>
+              <svg class="verified-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M8 1.2l1.68 1.15 2.02-.17.64 1.93 1.65 1.19-.54 1.96.54 1.96-1.65 1.19-.64 1.93-2.02-.17L8 14.8l-1.68-1.15-2.02.17-.64-1.93-1.65-1.19.54-1.96-.54-1.96 1.65-1.19.64-1.93 2.02.17L8 1.2zm3.07 4.78a.65.65 0 0 0-.92 0L7.15 8.98 5.85 7.68a.65.65 0 1 0-.92.92l1.76 1.76a.65.65 0 0 0 .92 0l3.46-3.46a.65.65 0 0 0 0-.92z" />
+              </svg>
+            </div>
+            <div class="contact-status" id="simContactStatus">Business Account</div>
+          </div>
+        </div>
+        <button id="simResetBtn" class="reset-btn" type="button">New chat</button>
+      </header>
+
+      <div class="sim-notice-bar">
+        <span>Simulator - Meta Business verification pending</span>
+        <span class="sim-notice-links">
+          <a href="https://huvoai.vercel.app" target="_blank" rel="noopener noreferrer">Engine</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/saahilpal/huvo.ai" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </span>
       </div>
-      <button id="simResetBtn" class="reset-btn" type="button">New chat</button>
-    </header>
 
-    <div class="sim-notice-bar">
-      <span>Simulator - Meta Business verification pending</span>
-      <span class="sim-notice-links">
-        <a href="https://huvoai.vercel.app" target="_blank" rel="noopener noreferrer">Engine</a>
-        <span aria-hidden="true">·</span>
-        <a href="https://github.com/saahilpal/huvo.ai" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </span>
-    </div>
+      <div
+        id="simChatThread"
+        class="chat-thread"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="Chat messages"
+      >
+        <div class="day-pill">Today</div>
+      </div>
 
-    <div
-      id="simChatThread"
-      class="chat-thread"
-      role="log"
-      aria-live="polite"
-      aria-relevant="additions"
-      aria-label="Chat messages"
-    >
-      <div class="day-pill">Today</div>
-    </div>
-
-    <form id="simChatForm" class="composer">
-      <label for="simChatInput" class="sr-only">Type a message</label>
-      <input
-        id="simChatInput"
-        class="composer-input"
-        type="text"
-        maxlength="4096"
-        autocomplete="off"
-        placeholder="Message"
-      />
-      <button id="simChatSendBtn" class="send-btn" type="submit" aria-label="Send message" disabled>
-        <svg class="send-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-          <path fill="currentColor" d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.993.993 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z" />
-        </svg>
-      </button>
-    </form>
+      <form id="simChatForm" class="composer">
+        <label for="simChatInput" class="sr-only">Type a message</label>
+        <input
+          id="simChatInput"
+          class="composer-input"
+          type="text"
+          maxlength="4096"
+          autocomplete="off"
+          placeholder="Message"
+        />
+        <button id="simChatSendBtn" class="send-btn" type="submit" aria-label="Send message" disabled>
+          <svg class="send-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="currentColor" d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.993.993 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z" />
+          </svg>
+        </button>
+      </form>
+    </section>
   </main>
 
   <dialog id="simListDialog" class="list-dialog" aria-modal="true" aria-labelledby="simListTitle">

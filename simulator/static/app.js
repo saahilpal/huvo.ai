@@ -2,12 +2,25 @@
   'use strict';
 
   const SESSION_KEY = 'huvo_sim_session_id';
+  const CHATS_STORAGE_KEY = 'huvo_sim_chats_v1';
+  const PROPERTIES = [
+    { id: 'PRJ-GGM-79', name: 'Sector 79 Heights, Gurugram', avatar: 'S7' },
+    { id: 'PRJ-NOI-150', name: 'Green Meadows, Noida', avatar: 'GM' },
+  ];
+
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
+  let activeProjectId = 'PRJ-GGM-79';
+  let lastSyncedProjectId = 'PRJ-GGM-79';
   let sending = false;
   let resetArmed = false;
   let resetTimer = null;
   let activeDialogContext = null;
 
+  const waAppEl = document.getElementById('simWaApp');
+  const inboxListEl = document.getElementById('simInboxList');
+  const backBtn = document.getElementById('simBackBtn');
+  const contactNameEl = document.getElementById('simContactName');
+  const contactAvatarEl = document.getElementById('simContactAvatar');
   const threadEl = document.getElementById('simChatThread');
   const formEl = document.getElementById('simChatForm');
   const inputEl = document.getElementById('simChatInput');
@@ -18,6 +31,176 @@
   const listTitleEl = document.getElementById('simListTitle');
   const listBodyEl = document.getElementById('simListBody');
   const listCloseBtn = document.getElementById('simListCloseBtn');
+
+  function makeWelcomeEntry() {
+    return {
+      role: 'bot',
+      outcome: 'HELP',
+      ts: Math.floor(Date.now() / 1000),
+      msg: {
+        type: 'interactive',
+        interactive: {
+          type: 'button',
+          body: {
+            text: 'Welcome to Huvo Fact Engine. Tap Open Menu to browse Sector 79 Heights and Green Meadows, Noida, or type a command like BSP 8900.',
+          },
+          action: {
+            buttons: [{ type: 'reply', reply: { id: '__welcome_hi__', title: 'Open Menu' } }],
+          },
+        },
+      },
+    };
+  }
+
+  function defaultChatsState() {
+    const out = {};
+    PROPERTIES.forEach((p) => {
+      const welcome = makeWelcomeEntry();
+      out[p.id] = {
+        messages: [welcome],
+        lastPreview: 'Tap Open Menu or type BSP 8900',
+        lastTime: formatTime(welcome.ts),
+      };
+    });
+    return out;
+  }
+
+  function loadChatsState() {
+    try {
+      const raw = localStorage.getItem(CHATS_STORAGE_KEY);
+      if (!raw) return defaultChatsState();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return defaultChatsState();
+      const state = defaultChatsState();
+      PROPERTIES.forEach((p) => {
+        if (parsed[p.id] && Array.isArray(parsed[p.id].messages) && parsed[p.id].messages.length > 0) {
+          state[p.id] = parsed[p.id];
+        }
+      });
+      return state;
+    } catch (_) {
+      return defaultChatsState();
+    }
+  }
+
+  let chatsState = loadChatsState();
+
+  function saveChatsState() {
+    try {
+      localStorage.setItem(CHATS_STORAGE_KEY, JSON.stringify(chatsState));
+    } catch (_) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function extractPreviewText(msg) {
+    if (!msg) return '';
+    if (msg.type === 'interactive' && msg.interactive) {
+      return (msg.interactive.body && msg.interactive.body.text) ? msg.interactive.body.text : 'Interactive message';
+    }
+    return (msg.text && msg.text.body) ? msg.text.body : '';
+  }
+
+  function renderInbox() {
+    if (!inboxListEl) return;
+    inboxListEl.textContent = '';
+    PROPERTIES.forEach((prop) => {
+      const chat = chatsState[prop.id] || { lastPreview: '', lastTime: '' };
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'inbox-item' + (prop.id === activeProjectId ? ' is-active' : '');
+      btn.setAttribute('data-project-id', prop.id);
+      btn.setAttribute('role', 'listitem');
+      if (prop.id === activeProjectId) {
+        btn.setAttribute('aria-current', 'true');
+      }
+
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      av.setAttribute('aria-hidden', 'true');
+      av.textContent = prop.avatar;
+      btn.appendChild(av);
+
+      const meta = document.createElement('div');
+      meta.className = 'inbox-item-meta';
+
+      const top = document.createElement('div');
+      top.className = 'inbox-item-top';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'inbox-item-name';
+      nameEl.textContent = prop.name;
+      top.appendChild(nameEl);
+
+      const timeEl = document.createElement('span');
+      timeEl.className = 'inbox-item-time';
+      timeEl.textContent = chat.lastTime || '';
+      top.appendChild(timeEl);
+
+      const previewEl = document.createElement('div');
+      previewEl.className = 'inbox-item-preview';
+      previewEl.textContent = chat.lastPreview || 'No messages yet';
+
+      meta.appendChild(top);
+      meta.appendChild(previewEl);
+      btn.appendChild(meta);
+
+      btn.addEventListener('click', () => {
+        switchActiveChat(prop.id);
+      });
+
+      inboxListEl.appendChild(btn);
+    });
+  }
+
+  function renderActiveThread() {
+    if (!threadEl) return;
+    threadEl.innerHTML = '<div class="day-pill">Today</div>';
+    const chat = chatsState[activeProjectId];
+    const entries = (chat && Array.isArray(chat.messages)) ? chat.messages : [];
+    entries.forEach((entry, idx) => {
+      if (entry.role === 'user') {
+        const out = appendUserBubble(entry.text || '', entry.ts, true);
+        out.receiptSlot.textContent = '';
+        out.receiptSlot.appendChild(createSvgIcon('double-check'));
+      } else if (entry.role === 'bot' && entry.msg) {
+        appendBotMessage(entry.msg, entry.outcome || 'HELP', entry.ts, true);
+        const isLast = idx === entries.length - 1;
+        if (!isLast && entry.msg.type === 'interactive') {
+          supersedeAllInteractiveCards();
+        }
+      }
+    });
+    scrollThreadToBottom();
+  }
+
+  function switchActiveChat(projectId) {
+    const prop = PROPERTIES.find((p) => p.id === projectId);
+    if (!prop) return;
+    activeProjectId = prop.id;
+    if (contactNameEl) contactNameEl.textContent = prop.name;
+    if (contactAvatarEl) contactAvatarEl.textContent = prop.avatar;
+    if (waAppEl) waAppEl.classList.add('is-chat-open');
+    renderInbox();
+    renderActiveThread();
+    if (inputEl) inputEl.focus();
+  }
+
+  function recordChatEntry(projectId, entry, previewText) {
+    if (!chatsState[projectId]) {
+      chatsState[projectId] = { messages: [], lastPreview: '', lastTime: '' };
+    }
+    chatsState[projectId].messages.push(entry);
+    if (chatsState[projectId].messages.length > 80) {
+      chatsState[projectId].messages = chatsState[projectId].messages.slice(-80);
+    }
+    if (previewText) {
+      chatsState[projectId].lastPreview = previewText.replace(/\s+/g, ' ').trim().slice(0, 64);
+      chatsState[projectId].lastTime = formatTime(entry.ts);
+    }
+    saveChatsState();
+    renderInbox();
+  }
 
   function syncEngineLink() {
     const engineLink = document.querySelector('.sim-notice-links a[href*="huvoai.vercel.app"]');
@@ -132,7 +315,8 @@
     });
   }
 
-  function appendUserBubble(displayText) {
+  function appendUserBubble(displayText, tsSeconds, skipSave) {
+    const ts = tsSeconds || Math.floor(Date.now() / 1000);
     const group = document.createElement('div');
     group.className = 'msg-group is-user';
 
@@ -147,7 +331,7 @@
     footer.className = 'msg-footer';
 
     const timeSpan = document.createElement('span');
-    timeSpan.textContent = formatTime();
+    timeSpan.textContent = formatTime(ts);
     footer.appendChild(timeSpan);
 
     const receiptSlot = document.createElement('span');
@@ -157,12 +341,16 @@
     bubble.appendChild(footer);
     group.appendChild(bubble);
     threadEl.appendChild(group);
-    scrollThreadToBottom();
+    if (!skipSave) {
+      recordChatEntry(activeProjectId, { role: 'user', text: displayText, ts }, displayText);
+      scrollThreadToBottom();
+    }
 
     return { group, footer, receiptSlot };
   }
 
-  function appendBotMessage(msg, outcome) {
+  function appendBotMessage(msg, outcome, tsSeconds, skipSave) {
+    const ts = tsSeconds || Math.floor(Date.now() / 1000);
     const group = document.createElement('div');
     group.className = 'msg-group';
 
@@ -204,7 +392,7 @@
     const footer = document.createElement('div');
     footer.className = 'msg-footer';
     const timeSpan = document.createElement('span');
-    timeSpan.textContent = formatTime();
+    timeSpan.textContent = formatTime(ts);
     footer.appendChild(timeSpan);
     bubble.appendChild(footer);
     group.appendChild(bubble);
@@ -260,7 +448,10 @@
     }
 
     threadEl.appendChild(group);
-    scrollThreadToBottom();
+    if (!skipSave) {
+      recordChatEntry(activeProjectId, { role: 'bot', msg, outcome: outcome || 'HELP', ts }, extractPreviewText(msg));
+      scrollThreadToBottom();
+    }
   }
 
   function openListDialog(inter, triggerBtn) {
@@ -368,15 +559,42 @@
     outBubble.footer.appendChild(retryBtn);
   }
 
+  async function syncProjectIfNeeded(payload) {
+    const isProjectSwitch = payload && payload.type === 'interactive' && typeof payload.id === 'string' && payload.id.startsWith('project:');
+    if (isProjectSwitch) {
+      lastSyncedProjectId = payload.id.slice('project:'.length);
+      return;
+    }
+    if (activeProjectId === lastSyncedProjectId) return;
+    const prop = PROPERTIES.find((p) => p.id === activeProjectId);
+    const switchResp = await fetch('/api/send', {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({
+        type: 'interactive',
+        interaction_type: 'list_reply',
+        id: 'project:' + activeProjectId,
+        title: (prop ? prop.name : activeProjectId).slice(0, 24),
+        session_id: sessionId || null,
+      }),
+    });
+    if (switchResp.ok) {
+      const switchData = await switchResp.json().catch(() => ({}));
+      if (switchData.session_id) setSessionId(switchData.session_id);
+      lastSyncedProjectId = activeProjectId;
+    }
+  }
+
   async function dispatchPayload(payload, displayText, sourceCard) {
     if (sending) return;
     setSendingState(true, 'Sending...');
     const out = appendUserBubble(displayText);
 
-    const requestBody = Object.assign({}, payload, { session_id: sessionId || null });
     let nextStatus = 'Business Account';
 
     try {
+      await syncProjectIfNeeded(payload);
+      const requestBody = Object.assign({}, payload, { session_id: sessionId || null });
       const resp = await fetch('/api/send', {
         method: 'POST',
         headers: getHeaders(),
@@ -448,22 +666,11 @@
       const data = await resp.json().catch(() => ({}));
       if (resp.ok && data.session_id) {
         setSessionId(data.session_id);
-        threadEl.innerHTML = '<div class="day-pill">Today</div>';
-        appendBotMessage(
-          {
-            type: 'interactive',
-            interactive: {
-              type: 'button',
-              body: {
-                text: 'Welcome to Huvo Fact Engine. Tap Open Menu to browse Sector 79 Heights and Green Meadows, Noida, or type a command like BSP 8900.',
-              },
-              action: {
-                buttons: [{ type: 'reply', reply: { id: '__welcome_hi__', title: 'Open Menu' } }],
-              },
-            },
-          },
-          'HELP'
-        );
+        lastSyncedProjectId = 'PRJ-GGM-79';
+        chatsState = defaultChatsState();
+        saveChatsState();
+        renderInbox();
+        renderActiveThread();
       }
     } finally {
       setSendingState(false, 'Business Account');
@@ -472,6 +679,8 @@
   }
 
   async function bootstrapSession() {
+    renderInbox();
+    renderActiveThread();
     try {
       const resp = await fetch('/api/state', { headers: getHeaders() });
       if (resp.ok) {
@@ -483,21 +692,12 @@
     } catch (_) {
       // Offline on initial load; user can still attempt to send.
     }
-    appendBotMessage(
-      {
-        type: 'interactive',
-        interactive: {
-          type: 'button',
-          body: {
-            text: 'Welcome to Huvo Fact Engine. Tap Open Menu to browse Sector 79 Heights and Green Meadows, Noida, or type a command like BSP 8900.',
-          },
-          action: {
-            buttons: [{ type: 'reply', reply: { id: '__welcome_hi__', title: 'Open Menu' } }],
-          },
-        },
-      },
-      'HELP'
-    );
+  }
+
+  if (backBtn && waAppEl) {
+    backBtn.addEventListener('click', () => {
+      waAppEl.classList.remove('is-chat-open');
+    });
   }
 
   if (formEl && inputEl) {

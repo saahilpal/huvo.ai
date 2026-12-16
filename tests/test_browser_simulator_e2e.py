@@ -83,7 +83,8 @@ def test_browser_simulator_matrix_states_and_axe(live_server_url):
             page.goto(live_server_url, wait_until="networkidle")
 
             assert page.locator("h1.contact-name").is_visible()
-            assert "Huvo Fact Engine" in page.locator("h1.contact-name").inner_text()
+            assert "Sector 79 Heights, Gurugram" in page.locator("h1.contact-name").inner_text()
+            assert page.locator("#simInboxList .inbox-item").count() == 2
             expect(page.locator("#simContactStatus")).to_contain_text("Business Account")
             expect(page.locator("#simChatThread")).to_contain_text(
                 "Tap Open Menu to browse Sector 79 Heights and Green Meadows, Noida"
