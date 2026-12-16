@@ -4,10 +4,10 @@ All notable changes to Huvo Fact Engine and WhatsApp Simulator are documented in
 
 ## [1.2.0] - 2026-12-16
 ### Added
-- Standalone WhatsApp Simulator (`simulator/app.py`, `simulator/static/`) decoupled from the Fact Engine (`app.py`).
+- Standalone WhatsApp Simulator (`simulator/app.py`, `simulator/static/`) decoupled from the Fact Engine (`app.py`), with a responsive 2-chat WhatsApp Inbox (`PRJ-GGM-79` and `PRJ-NOI-150`) and per-property `localStorage` chat history.
 - Meta Cloud API interactive message support (`button_reply`, `list_reply`, `outbound_messages`) and multi-step wizard state (`whatsapp_wizard_state`) in `backend/whatsapp_webhook.py`.
 - Wizard state persistence inside `huvo_sim_state` Encrypt-then-MAC snapshots with `1800s` TTL for `whatsapp_pending_actions` and `whatsapp_wizard_state`.
-- Dedicated simulator verification gate (`simulator/scripts/verify.sh`) and test suite (`simulator/tests/test_simulator.py`).
+- Dedicated simulator verification gate (`simulator/scripts/verify.sh`), test suite (`simulator/tests/test_simulator.py`), and `gitleaks` secret scanning in CI.
 
 ### Changed
 - Removed dead `/api/v1/simulator/*` UI code from `frontend/app.js` and fixed duplicate DOM IDs in `frontend/index.html`.

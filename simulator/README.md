@@ -1,6 +1,6 @@
 # Huvo WhatsApp Simulator
 
-Standalone signed-webhook simulator for the Huvo Fact Engine. It renders a WhatsApp-style chat UI, builds Meta Cloud API `text` and `interactive` payloads, signs raw request bytes server-side with HMAC-SHA256, and forwards requests to `HUVO_ENGINE_URL/api/v1/webhooks/whatsapp`.
+Standalone signed-webhook simulator for the Huvo Fact Engine. It renders a responsive WhatsApp-style 2-chat Inbox (`Sector 79 Heights, Gurugram` and `Green Meadows, Noida`) with per-property `localStorage` chat history, builds Meta Cloud API `text` and `interactive` payloads, signs raw request bytes server-side with HMAC-SHA256, and forwards requests to `HUVO_ENGINE_URL/api/v1/webhooks/whatsapp`.
 
 ## Why It Exists
 
