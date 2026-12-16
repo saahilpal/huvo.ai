@@ -1,0 +1,17 @@
+{
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "type": "service",
+        "service": "huvo-whatsapp-simulator"
+      }
+    }
+  ],
+  "services": {
+    "huvo-whatsapp-simulator": {
+      "root": ".",
+      "entrypoint": "api/index.py"
+    }
+  }
+}

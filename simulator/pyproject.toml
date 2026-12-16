@@ -1,0 +1,10 @@
+[project]
+name = "huvo-whatsapp-simulator"
+version = "1.0.0"
+description = "Standalone mobile-first WhatsApp simulator proxy for the Huvo Fact Engine"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.165.0",
+  "httpx==0.28.1",
+  "pydantic==2.14.4",
+]
