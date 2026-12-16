@@ -9,6 +9,7 @@ Resolves buyer questions against canonical project facts in facts.db.
 import json
 import os
 import re
+import time
 from typing import Any
 
 from backend.phonetic_currency import format_indian_currency_commas
@@ -53,9 +54,9 @@ def _resolve_requested_unit(
         return None, label
 
     if unit_id:
-        u = next((u for u in units if u.get("unit_id") == unit_id), None)
-        if u:
-            return u, None
+        matched_unit: dict[str, Any] | None = next((item for item in units if item.get("unit_id") == unit_id), None)
+        if matched_unit:
+            return matched_unit, None
 
     if units:
         return next((u for u in units if "3bhk" in u.get("name", "").lower()), units[0]), None
@@ -95,7 +96,17 @@ def _classify_intent_groq(question: str) -> str | None:
 
 
 def evaluate_buyer_query(project_data: dict[str, Any], question: str, unit_id: str | None = None) -> dict[str, Any]:
-    """Evaluates a buyer question against reconciled project facts."""
+    """Evaluates a buyer question against reconciled project facts with measured latency."""
+    t0 = time.perf_counter()
+    res = _evaluate_buyer_query_inner(project_data, question, unit_id)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    res["latency_ms"] = elapsed_ms
+    if "badge" in res and isinstance(res["badge"], str):
+        res["badge"] = res["badge"].replace("· <1ms", f"· {elapsed_ms}ms")
+    return res
+
+
+def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, unit_id: str | None = None) -> dict[str, Any]:
     q = question.strip()
     q_lower = q.lower()
 

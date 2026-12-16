@@ -6,6 +6,7 @@ Supports:
 3. Pure-Python deterministic regex fallback with zero external dependencies.
 """
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -21,7 +22,7 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger("whatsapp_extractor")
 
-PARSER_VERSION = "v2"
+PARSER_VERSION = "v3"
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -91,7 +92,7 @@ def get_cache_path(text: str) -> Path:
 
 STATUTORY_PATTERNS = [
     r"change\s*(?:rera\s*)?carpet(?:\s*area)?",
-    r"carpet(?:\s*area)?\s*(?::|is\s+now|to|is|=|as|hiked|increased|decreased|expanded|reduced|revised|change[d]?)\s*(?:to\s+)?[0-9,]+",
+    r"carpet(?:\s*area)?\s*(?:(?::|is\s+now|to|is|=|as|hiked|increased|decreased|expanded|reduced|revised|change[d]?)\s*)?(?:to\s+)?[0-9,]+",
     r"sell\s*open\s*parking",
     r"open\s*parking\s*(?:(?::|for|at|charge|price|rate|cost|sold)\s*)?(?:[₹rs\.\s]*[0-9,\.]+\s*(?:l\b|lakh|lac|cr)|[₹rs\.\s]*[0-9,]+)",
     r"allot\s*open\s*parking",
@@ -171,7 +172,7 @@ def _extract_bsp(text: str) -> dict[str, Any]:
     cleaned = re.sub(r"\b[1-5]\s*bhk\b", "", text, flags=re.IGNORECASE)
     cleaned = cleaned.replace("/-", " ")
     bsp_match = re.search(
-        r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\s*(?:hiked\s+to|revised\s+to|updated\s+to|is\s+now|is|to|at|:|=)?\s*[₹rs\.\s]*([0-9][0-9,\.]*k?)(?=\s*(?:/\s*sq|per\s*sq|sqft|psf|\b|$))",
+        r"\b(?:bsp|base\s*(?:sale\s*)?price|rate|price)\s*(?:starting\s+at|hiked\s+to|revised\s+to|updated\s+to|is\s+now|is|to|at|:|=)?\s*[₹rs\.\s]*([0-9][0-9,\.]*k?)(?=\s*(?:/\s*sq|per\s*sq|sqft|psf|\b|$))",
         cleaned,
         re.IGNORECASE,
     )
@@ -244,7 +245,11 @@ def extract_whatsapp_regex(text: str) -> dict[str, Any]:
             })
 
     withdrawn_schemes = []
-    if re.search(r"no\s+subvention|subvention[^\.\n]*withdrawn|\b(?:10:90|20:80)\b[^\.\n]*(?:withdrawn|closed|inactive)", text, re.IGNORECASE):
+    if re.search(
+        r"\bno\s+(?:[a-z]+\s+){0,4}subvention|subvention[^\.\n]*withdrawn|\b(?:10:90|20:80)\b[^\.\n]*(?:withdrawn|closed|inactive)",
+        text,
+        re.IGNORECASE,
+    ):
         withdrawn_schemes.append("All subvention schemes (10:90 / 20:80) withdrawn")
 
     negative_rules = []
@@ -446,10 +451,8 @@ def extract_whatsapp_delta(text: str, use_llm: bool = True) -> WhatsAppExtractio
 
     # Item 13: Never cache regex fallback when Groq call failed
     if not groq_failed:
-        try:
+        with contextlib.suppress(Exception):
             cache_path.write_text(json.dumps(extracted_data, indent=2), encoding="utf-8")
-        except Exception:
-            pass
 
     return WhatsAppExtraction(**extracted_data)
 

@@ -16,9 +16,7 @@ def to_decimal(val: Any) -> Decimal:
         return ZERO
     d = Decimal(str(val))
     if not d.is_finite():
-        raise ValueError(
-            "ERR_NON_FINITE_DECIMAL: Non-finite numeric value is not allowed."
-        )
+        raise ValueError("ERR_NON_FINITE_DECIMAL: Non-finite numeric value is not allowed.")
     return d
 
 
@@ -27,34 +25,26 @@ def round_curr(val: Decimal) -> Decimal:
     return val.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
 
-def calculate_loading_percentage(
-    carpet_area_sqft: Decimal, super_area_sqft: Decimal
-) -> Decimal:
+def calculate_loading_percentage(carpet_area_sqft: Decimal, super_area_sqft: Decimal) -> Decimal:
     """Loading % = ((super - carpet) / carpet) * 100.
 
     Example: 1180 carpet -> 1850 super = 56.8% loading.
     Raises ValueError if carpet_area is zero or negative.
     """
     if carpet_area_sqft <= ZERO:
-        raise ValueError(
-            "ERR_CARPET_AREA_MISSING: Carpet area must be greater than zero."
-        )
+        raise ValueError("ERR_CARPET_AREA_MISSING: Carpet area must be greater than zero.")
     loading = ((super_area_sqft - carpet_area_sqft) / carpet_area_sqft) * Decimal(100)
     return loading.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
 
-def calculate_carpet_efficiency(
-    carpet_area_sqft: Decimal, super_area_sqft: Decimal
-) -> Decimal:
+def calculate_carpet_efficiency(carpet_area_sqft: Decimal, super_area_sqft: Decimal) -> Decimal:
     """Carpet Efficiency % = (carpet / super) * 100.
 
     Example: 1180 carpet -> 1850 super = 63.8% efficiency.
     Raises ValueError if super_area is zero or negative.
     """
     if super_area_sqft <= ZERO:
-        raise ValueError(
-            "ERR_SUPER_AREA_MISSING: Super area must be greater than zero."
-        )
+        raise ValueError("ERR_SUPER_AREA_MISSING: Super area must be greater than zero.")
     eff = (carpet_area_sqft / super_area_sqft) * Decimal(100)
     return eff.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
@@ -79,10 +69,10 @@ def calculate_unit_pricing(
     - Mandatory Additions: EDC/IDC + Covered Parking + Club + IFMS (+ PLC)
     - Total Out of Pocket = Base Price + Mandatory Additions + GST + Stamp Duty
     """
+    if open_parking_requested:
+        raise ValueError("ERR_RERA_OPEN_PARKING: Open parking cannot be priced or sold under RERA Section 2(n).")
     if not bsp_rate_sqft.is_finite() or bsp_rate_sqft <= ZERO:
-        raise ValueError(
-            "ERR_BSP_INVALID: BSP rate per sqft must be a finite number greater than zero."
-        )
+        raise ValueError("ERR_BSP_INVALID: BSP rate per sqft must be a finite number greater than zero.")
     if not super_area_sqft.is_finite() or not carpet_area_sqft.is_finite():
         raise ValueError("ERR_AREA_INVALID: Area values must be finite.")
     for label, opt_val in (
@@ -95,9 +85,7 @@ def calculate_unit_pricing(
         ("stamp_duty_pct", stamp_duty_pct),
     ):
         if opt_val is not None and (not opt_val.is_finite() or opt_val < ZERO):
-            raise ValueError(
-                f"ERR_NEGATIVE_OR_NON_FINITE: {label} must be finite and non-negative."
-            )
+            raise ValueError(f"ERR_NEGATIVE_OR_NON_FINITE: {label} must be finite and non-negative.")
 
     # Open parking is permanently non-saleable by law
     open_parking_status = "UNAVAILABLE_BY_LAW"
@@ -105,24 +93,10 @@ def calculate_unit_pricing(
 
     bsp_total = round_curr(super_area_sqft * bsp_rate_sqft)
 
-    edc_idc_total = (
-        round_curr(super_area_sqft * (edc_idc_rate_sqft or ZERO))
-        if edc_idc_rate_sqft is not None
-        else None
-    )
-    car_parking_total = (
-        round_curr(car_parking_charge) if car_parking_charge is not None else None
-    )
-    club_total = (
-        round_curr(club_membership_charge)
-        if club_membership_charge is not None
-        else None
-    )
-    ifms_total = (
-        round_curr(super_area_sqft * (ifms_rate_sqft or ZERO))
-        if ifms_rate_sqft is not None
-        else None
-    )
+    edc_idc_total = round_curr(super_area_sqft * (edc_idc_rate_sqft or ZERO)) if edc_idc_rate_sqft is not None else None
+    car_parking_total = round_curr(car_parking_charge) if car_parking_charge is not None else None
+    club_total = round_curr(club_membership_charge) if club_membership_charge is not None else None
+    ifms_total = round_curr(super_area_sqft * (ifms_rate_sqft or ZERO)) if ifms_rate_sqft is not None else None
     plc_total = round_curr(plc_charge) if plc_charge is not None else ZERO
 
     # Check for unspecified mandatory items
@@ -138,11 +112,7 @@ def calculate_unit_pricing(
 
     # shortcut: If any mandatory charge is missing, flag STATUS_UNSPECIFIED for sales desk verification
     mandatory_additions = (
-        (edc_idc_total or ZERO)
-        + (car_parking_total or ZERO)
-        + (club_total or ZERO)
-        + (ifms_total or ZERO)
-        + plc_total
+        (edc_idc_total or ZERO) + (car_parking_total or ZERO) + (club_total or ZERO) + (ifms_total or ZERO) + plc_total
     )
 
     subtotal_before_tax = bsp_total + mandatory_additions
@@ -153,9 +123,7 @@ def calculate_unit_pricing(
     carpet_sq_m = carpet_area_sqft / Decimal("10.7639")
     if gst_rate_pct is None:
         gst_rate = (
-            Decimal("1.0")
-            if (gst_taxable_base <= Decimal(4500000) and carpet_sq_m <= Decimal(60))
-            else Decimal("5.0")
+            Decimal("1.0") if (gst_taxable_base <= Decimal(4500000) and carpet_sq_m <= Decimal(60)) else Decimal("5.0")
         )
     else:
         gst_rate = gst_rate_pct
@@ -196,7 +164,5 @@ def calculate_unit_pricing(
         "total_taxes": total_taxes,
         "total_all_inclusive": total_all_inclusive,
         "unspecified_items": unspecified_items,
-        "status": "STATUS_COMPLETE"
-        if not unspecified_items
-        else "STATUS_UNSPECIFIED_ITEMS_PENDING",
+        "status": "STATUS_COMPLETE" if not unspecified_items else "STATUS_UNSPECIFIED_ITEMS_PENDING",
     }

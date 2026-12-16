@@ -1,9 +1,10 @@
 """Regression tests for P0/P1 audit fixes."""
 
+from fastapi.testclient import TestClient
+
 from app import app, store
 from backend.audit_runner import AuditRunner
 from backend.query_simulator import evaluate_buyer_query
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

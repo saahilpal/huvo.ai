@@ -1,0 +1,35 @@
+[project]
+name = "huvo-fact-engine"
+version = "1.1.0"
+description = "Deterministic real-estate ground-truth and RERA-guard engine"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.165.0",
+  "uvicorn==0.54.0",
+  "pydantic==2.14.4",
+  "httpx==0.28.1",
+  "pypdf==7.1.1",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B904"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+follow_imports = "silent"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.mutmut]
+source_paths = ["backend/session_store.py", "backend/financial_math.py"]
+also_copy = ["app.py", "backend/", "data/"]
+pytest_add_cli_args_test_selection = ["tests/test_session_persistence.py", "tests/test_financial_math.py", "tests/test_loop1_regressions.py"]

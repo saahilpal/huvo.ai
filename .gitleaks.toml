@@ -1,0 +1,15 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist intentional dummy test-fixture secrets in unit tests (never used in production)."
+paths = [
+  '''tests/test_whatsapp_webhook\.py''',
+  '''tests/test_whatsapp_simulator\.py''',
+  '''tests/test_monitor_and_logging\.py''',
+  '''tests/test_session_persistence\.py''',
+  '''tests/test_security_hardening\.py''',
+  '''tests/test_edge_case_matrix\.py''',
+  '''tests/test_loop1_regressions\.py''',
+  '''tests/test_browser_simulator_e2e\.py''',
+]

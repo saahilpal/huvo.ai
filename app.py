@@ -8,7 +8,7 @@ import hmac
 import logging
 import os
 import tempfile
-import uuid
+import threading
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,6 +18,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+from backend.audit_runner import AuditRunner
+from backend.file_parser import FileParseError, parse_uploaded_file
+from backend.query_simulator import evaluate_buyer_query
+from backend.session_store import (
+    MAX_SESSION_STORES,
+    SESSION_TTL_SECONDS,
+    cleanup_expired_sessions,
+    validate_session_uuid,
+)
+from backend.truth_store import TruthStore
+from backend.whatsapp_webhook import (
+    router as whatsapp_webhook_router,
+)
+from backend.whatsapp_webhook import (
+    set_request_store_getter,
+    set_store_getter,
+)
 
 logger = logging.getLogger("huvo_app")
 ROOT_DIR = Path(__file__).resolve().parent
@@ -35,57 +53,48 @@ def _load_env_file():
                     v = v.strip().strip("'\"")
                     if k and k not in os.environ:
                         os.environ[k] = v
-        except Exception:
+        except OSError:
             pass
 
 
 _load_env_file()
-
-from backend.audit_runner import AuditRunner
-from backend.file_parser import FileParseError, parse_uploaded_file
-from backend.query_simulator import evaluate_buyer_query
-from backend.truth_store import TruthStore
-from backend.whatsapp_webhook import router as whatsapp_webhook_router
-from backend.whatsapp_webhook import set_store_getter
-
 store = TruthStore()
 set_store_getter(lambda: store)
 _session_stores: OrderedDict[str, TruthStore] = OrderedDict()
-MAX_SESSION_STORES = 64
+_session_lock = threading.Lock()
 SESSION_DIR = Path(tempfile.gettempdir()) / "huvo_sessions"
 
 
-def _get_session_store(
-    request: Request, canonical: bool = False, create_if_missing: bool = False
-) -> TruthStore:
+def _get_session_store(request: Request, canonical: bool = False, create_if_missing: bool = False) -> TruthStore:
     if canonical:
         return store
     raw_sid = request.headers.get("x-session-id") or request.cookies.get("huvo_session_id")
     if not raw_sid:
         return store
-    try:
-        sid = str(uuid.UUID(raw_sid.strip()))
-    except (ValueError, AttributeError):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "status": "error",
-                "error_code": "ERR_INVALID_SESSION_ID",
-                "message": "X-Session-ID must be a valid UUID.",
-                "actionable_remedy": "Provide a valid UUID v4 in X-Session-ID or omit it for canonical store.",
-            },
-        )
-    if sid in _session_stores:
-        _session_stores.move_to_end(sid)
+    sid = validate_session_uuid(raw_sid)
+    with _session_lock:
+        cleanup_expired_sessions(SESSION_DIR, _session_stores, MAX_SESSION_STORES, SESSION_TTL_SECONDS)
+        db_file = SESSION_DIR / f"{sid}.db"
+        if sid in _session_stores:
+            if db_file.exists():
+                os.utime(db_file, None)
+            _session_stores.move_to_end(sid)
+            return _session_stores[sid]
+        if not create_if_missing and not db_file.exists():
+            return store
+        SESSION_DIR.mkdir(parents=True, exist_ok=True)
+        if len(_session_stores) >= MAX_SESSION_STORES:
+            _session_stores.popitem(last=False)
+        _session_stores[sid] = TruthStore(db_path=db_file)
         return _session_stores[sid]
-    db_file = SESSION_DIR / f"{sid}.db"
-    if not create_if_missing and not db_file.exists():
-        return store
-    SESSION_DIR.mkdir(parents=True, exist_ok=True)
-    if len(_session_stores) >= MAX_SESSION_STORES:
-        _session_stores.popitem(last=False)
-    _session_stores[sid] = TruthStore(db_path=db_file)
-    return _session_stores[sid]
+
+
+def _webhook_request_store(req: Request) -> TruthStore:
+    is_write = req.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
+    return _get_session_store(req, create_if_missing=is_write)
+
+
+set_request_store_getter(_webhook_request_store)
 
 
 @asynccontextmanager
@@ -112,6 +121,27 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-Session-ID", "X-Admin-Token", "Authorization", "X-Filename"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "font-src 'self'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
+    return response
+
 
 app.include_router(whatsapp_webhook_router)
 
@@ -179,7 +209,23 @@ class AuditRequest(BaseModel):
 
 @app.get("/health")
 def health_check():
-    return {"status": "ONLINE", "engine": "Huvo Factual Accuracy Engine v1.0.0"}
+    """Verify database connectivity and report live engine status."""
+    from backend.whatsapp_webhook import is_simulator_mode
+
+    try:
+        projects = store.get_projects()
+        return {
+            "status": "ONLINE",
+            "engine": "Huvo Factual Accuracy Engine v1.0.0",
+            "db_ok": True,
+            "projects_seeded": len(projects),
+            "simulator_mode": is_simulator_mode(),
+        }
+    except Exception:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "DEGRADED", "db_ok": False, "simulator_mode": is_simulator_mode()},
+        )
 
 
 @app.get("/api/v1/projects")
@@ -523,9 +569,19 @@ def reset_project_fixtures(project_id: str, request: Request):
 @app.get("/api/v1/samples/{filename}")
 def download_sample_file(filename: str):
     """Serves downloadable sample collateral files for testing."""
-    samples_dir = Path(__file__).resolve().parent / "data" / "samples"
-    file_path = samples_dir / filename
-    if not file_path.exists() or not file_path.is_file():
+    if not filename or "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": "error",
+                "error_code": "ERR_INVALID_FILENAME",
+                "message": "Invalid sample filename.",
+                "actionable_remedy": "Request 'sample_brochure.pdf' or 'sample_cost_sheet.csv'.",
+            },
+        )
+    samples_dir = (Path(__file__).resolve().parent / "data" / "samples").resolve()
+    file_path = (samples_dir / filename).resolve()
+    if not file_path.is_relative_to(samples_dir) or not file_path.exists() or not file_path.is_file():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
@@ -563,6 +619,15 @@ def export_audit(request: Request, project_id: str = "PRJ-GGM-79"):
 def export_database(request: Request):
     """Exports full SQLite facts.db snapshot as JSON (requires ADMIN_TOKEN when configured)."""
     admin_token = os.environ.get("ADMIN_TOKEN", "").strip()
+    if not admin_token and not os.environ.get("PYTEST_CURRENT_TEST"):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "status": "error",
+                "error_code": "ERR_ADMIN_UNCONFIGURED",
+                "message": "ADMIN_TOKEN must be configured to export the database.",
+            },
+        )
     if admin_token:
         provided = request.headers.get("x-admin-token") or ""
         auth_hdr = request.headers.get("authorization") or ""

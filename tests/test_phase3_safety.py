@@ -1,8 +1,9 @@
 """Phase 3 Red-Green tests for safety, session isolation, CORS, 500s, and caching."""
 
+from fastapi.testclient import TestClient
+
 from app import app, store
 from backend.whatsapp_extractor import extract_whatsapp_delta, get_cache_path
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

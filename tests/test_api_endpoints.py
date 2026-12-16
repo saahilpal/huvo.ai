@@ -2,8 +2,9 @@
 
 import time
 
-from app import app, store
 from fastapi.testclient import TestClient
+
+from app import app, store
 
 client = TestClient(app)
 
@@ -69,9 +70,7 @@ def test_unit_pricing_sub_5ms():
 
     unit = resp.json()["unit"]
     assert unit["pricing"]["total_all_inclusive"] == 19677550
-    assert (
-        unit["pricing"]["phonetic_speech_text"] == "1 crore 96 lakh 78 thousand rupees"
-    )
+    assert unit["pricing"]["phonetic_speech_text"] == "1 crore 96 lakh 78 thousand rupees"
     avg_ms = sum(latencies) / len(latencies)
     assert avg_ms < 5.0, f"Average endpoint latency was {avg_ms:.2f}ms"
 
@@ -80,9 +79,7 @@ def test_recompile_endpoint():
     t0 = time.perf_counter()
     resp = client.post(
         "/api/v1/projects/PRJ-GGM-79/recompile",
-        json={
-            "whatsapp_text": "BSP hiked to 8900/sqft for all towers. Tower C 2BHK 100% sold out."
-        },
+        json={"whatsapp_text": "BSP hiked to 8900/sqft for all towers. Tower C 2BHK 100% sold out."},
     )
     t1 = time.perf_counter()
     duration_ms = (t1 - t0) * 1000
@@ -140,7 +137,7 @@ def test_frontend_mounted_and_served():
     resp = client.get("/")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
-    assert "Huvo OS · Fact Engine" in resp.text
+    assert "Huvo Fact Engine" in resp.text
     assert "Factual Accuracy & Ground-Truth Engine" in resp.text
     assert "20 Pre-Launch Fact Assertions" in resp.text
 

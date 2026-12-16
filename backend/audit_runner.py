@@ -29,7 +29,7 @@ def _load_fixture_cost_sheet(project_id: str) -> dict[str, Decimal]:
     cs_path = Path(FIXTURES_DIR) / project_id / "cost_sheet.csv"
     rates: dict[str, Decimal] = {}
     if cs_path.exists():
-        with open(cs_path, "r", encoding="utf-8") as f:
+        with open(cs_path, encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 cat = (row.get("Category") or "").strip().upper()
                 if cat:

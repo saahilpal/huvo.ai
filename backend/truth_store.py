@@ -174,10 +174,8 @@ class TruthStore:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
 
     def save_reconciled_project_in_tx(
@@ -205,7 +203,8 @@ class TruthStore:
         new_version = (int(prev_row["version"]) + (0 if already_logged else 1)) if prev_row else 1
 
         # 1. Update project (increment optimistic lock version unless already bumped in tx)
-        conn.execute(f"""
+        conn.execute(
+            f"""
             INSERT INTO projects (
                 project_id, project_name, rera_registration_number, promoter_name,
                 authority, sanctioned_completion_date, location, active_bsp_rate_sqft,
@@ -223,25 +222,28 @@ class TruthStore:
                 whatsapp_timestamp = excluded.whatsapp_timestamp,
                 updated_at = excluded.updated_at,
                 version = {"projects.version" if already_logged else "projects.version + 1"}
-        """, (
-            project_id,
-            data.get("project_name", ""),
-            data.get("rera_registration_number", ""),
-            data.get("promoter_name", ""),
-            data.get("authority", ""),
-            data.get("sanctioned_completion_date", ""),
-            data.get("location", ""),
-            data.get("active_bsp_rate_sqft", 0),
-            data.get("whatsapp_broadcast_text", ""),
-            data.get("whatsapp_timestamp", ""),
-            now
-        ))
+        """,
+            (
+                project_id,
+                data.get("project_name", ""),
+                data.get("rera_registration_number", ""),
+                data.get("promoter_name", ""),
+                data.get("authority", ""),
+                data.get("sanctioned_completion_date", ""),
+                data.get("location", ""),
+                data.get("active_bsp_rate_sqft", 0),
+                data.get("whatsapp_broadcast_text", ""),
+                data.get("whatsapp_timestamp", ""),
+                now,
+            ),
+        )
 
         # 2. Refresh typologies
         conn.execute("DELETE FROM typologies WHERE project_id = ?", (project_id,))
         for u in data.get("units", []):
             p = u["pricing"]
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO typologies (
                     unit_id, project_id, tower, name, carpet_area_sqft, balcony_area_sqft,
                     super_area_sqft, loading_percentage, carpet_efficiency_percentage, status,
@@ -252,45 +254,82 @@ class TruthStore:
                     total_taxes, total_all_inclusive, formatted_inr, formatted_crores,
                     phonetic_speech_text
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                u["unit_id"], project_id, u.get("tower", ""), u.get("name", ""),
-                u["carpet_area_sqft"], u["balcony_area_sqft"], u["super_area_sqft"],
-                u["loading_percentage"], u["carpet_efficiency_percentage"], u["status"],
-                p["bsp_rate_sqft"], p["bsp_total"], p["edc_idc_total"], p["car_parking_total"],
-                p["open_parking_status"], p["open_parking_amount"], p["club_total"], p["ifms_total"],
-                p["plc_total"], p["mandatory_additions_total"], p["subtotal_before_tax"],
-                p["gst_rate_pct"], p["gst_amount"], p["stamp_duty_pct"], p["stamp_duty_amount"],
-                p["total_taxes"], p["total_all_inclusive"], p["formatted_inr"], p["formatted_crores"],
-                p["phonetic_speech_text"]
-            ))
+            """,
+                (
+                    u["unit_id"],
+                    project_id,
+                    u.get("tower", ""),
+                    u.get("name", ""),
+                    u["carpet_area_sqft"],
+                    u["balcony_area_sqft"],
+                    u["super_area_sqft"],
+                    u["loading_percentage"],
+                    u["carpet_efficiency_percentage"],
+                    u["status"],
+                    p["bsp_rate_sqft"],
+                    p["bsp_total"],
+                    p["edc_idc_total"],
+                    p["car_parking_total"],
+                    p["open_parking_status"],
+                    p["open_parking_amount"],
+                    p["club_total"],
+                    p["ifms_total"],
+                    p["plc_total"],
+                    p["mandatory_additions_total"],
+                    p["subtotal_before_tax"],
+                    p["gst_rate_pct"],
+                    p["gst_amount"],
+                    p["stamp_duty_pct"],
+                    p["stamp_duty_amount"],
+                    p["total_taxes"],
+                    p["total_all_inclusive"],
+                    p["formatted_inr"],
+                    p["formatted_crores"],
+                    p["phonetic_speech_text"],
+                ),
+            )
 
         # 3. Refresh reconciliation diffs
         conn.execute("DELETE FROM reconciliation_diffs WHERE project_id = ?", (project_id,))
         for d in data.get("reconciliation_diffs", []):
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO reconciliation_diffs (
                     project_id, fact_type, field_name, brochure_val, cost_sheet_val,
                     rera_val, whatsapp_val, resolved_val, resolution_rule, overruled_source
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                project_id, d.get("fact_type", ""), d.get("field_name", ""),
-                d.get("brochure_val", ""), d.get("cost_sheet_val", ""),
-                d.get("rera_val", ""), d.get("whatsapp_val", ""),
-                d.get("resolved_val", ""), d.get("resolution_rule", ""),
-                d.get("overruled_source", "")
-            ))
+            """,
+                (
+                    project_id,
+                    d.get("fact_type", ""),
+                    d.get("field_name", ""),
+                    d.get("brochure_val", ""),
+                    d.get("cost_sheet_val", ""),
+                    d.get("rera_val", ""),
+                    d.get("whatsapp_val", ""),
+                    d.get("resolved_val", ""),
+                    d.get("resolution_rule", ""),
+                    d.get("overruled_source", ""),
+                ),
+            )
 
         # 4. Refresh negative constraints
         conn.execute("DELETE FROM negative_constraints WHERE project_id = ?", (project_id,))
         for c in data.get("negative_constraints", []):
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO negative_constraints (
                     project_id, constraint_type, rule_text, legal_reference, active
                 ) VALUES (?, ?, ?, ?, ?)
-            """, (
-                project_id, c.get("constraint_type", ""), c.get("rule_text", ""),
-                c.get("legal_reference", ""), 1 if c.get("active", True) else 0
-            ))
+            """,
+                (
+                    project_id,
+                    c.get("constraint_type", ""),
+                    c.get("rule_text", ""),
+                    c.get("legal_reference", ""),
+                    1 if c.get("active", True) else 0,
+                ),
+            )
 
         # 5. Append-only price_history on BSP change, initial seed, or missing baseline row
         has_history = conn.execute(
@@ -298,25 +337,28 @@ class TruthStore:
             (project_id,),
         ).fetchone()
         if (not prev_row or not has_history or int(old_bsp) != int(new_bsp)) and not already_logged:
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO price_history (
                     history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec,
                     source, actor_masked, confirm_code, message_id, project_version, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                str(uuid.uuid4()),
-                project_id,
-                "ALL",
-                "active_bsp_rate_sqft",
-                str(old_bsp),
-                str(new_bsp),
-                source,
-                actor_masked,
-                confirm_code,
-                message_id,
-                new_version,
-                now,
-            ))
+            """,
+                (
+                    str(uuid.uuid4()),
+                    project_id,
+                    "ALL",
+                    "active_bsp_rate_sqft",
+                    str(old_bsp),
+                    str(new_bsp),
+                    source,
+                    actor_masked,
+                    confirm_code,
+                    message_id,
+                    new_version,
+                    now,
+                ),
+            )
 
     def get_price_history(self, project_id: str, limit: int = 50) -> list[dict[str, Any]]:
         """Returns append-only price_history entries newest-first."""
@@ -364,7 +406,11 @@ class TruthStore:
         if not prj_dir.exists():
             raise FileNotFoundError(f"ERR_PROJECT_NOT_FOUND: Project fixtures not found for {project_id}")
 
-        existing = self._get_project_with_conn(commit_conn, project_id) if commit_conn is not None else self.get_project(project_id)
+        existing = (
+            self._get_project_with_conn(commit_conn, project_id)
+            if commit_conn is not None
+            else self.get_project(project_id)
+        )
         reconciler = Reconciler(prj_dir)
         reconciled = reconciler.reconcile(
             live_whatsapp_text,
@@ -405,19 +451,24 @@ class TruthStore:
             for c in existing_constraints:
                 ctype = c.get("constraint_type", "")
                 rtext = c.get("rule_text", "")
-                if ctype == "INVENTORY_FREEZE" and lift_tokens_list:
-                    if any(not toks or all(tok in rtext.upper() for tok in toks) for toks in lift_tokens_list):
-                        lifted_freeze = True
-                        continue
+                if (
+                    ctype == "INVENTORY_FREEZE"
+                    and lift_tokens_list
+                    and any(not toks or all(tok in rtext.upper() for tok in toks) for toks in lift_tokens_list)
+                ):
+                    lifted_freeze = True
+                    continue
                 if ctype in ("INVENTORY_FREEZE", "COMMERCIAL_WITHDRAWAL", "STATUTORY_OVERRIDE_BLOCKED"):
                     key = (ctype, rtext)
                     if key not in seen:
-                        merged_constraints.append({
-                            "constraint_type": ctype,
-                            "rule_text": rtext,
-                            "legal_reference": c.get("legal_reference", ""),
-                            "active": bool(c.get("active", 1)),
-                        })
+                        merged_constraints.append(
+                            {
+                                "constraint_type": ctype,
+                                "rule_text": rtext,
+                                "legal_reference": c.get("legal_reference", ""),
+                                "active": bool(c.get("active", 1)),
+                            }
+                        )
                         seen.add(key)
 
             reconciled["negative_constraints"] = merged_constraints
@@ -427,17 +478,12 @@ class TruthStore:
             # Preserve prior SOLD_OUT statuses unless reopened
             prior_status_by_id = {u["unit_id"]: u.get("status", "AVAILABLE") for u in existing.get("units", [])}
             active_freezes = [
-                c["rule_text"].upper()
-                for c in merged_constraints
-                if c.get("constraint_type") == "INVENTORY_FREEZE"
+                c["rule_text"].upper() for c in merged_constraints if c.get("constraint_type") == "INVENTORY_FREEZE"
             ]
             for u in reconciled.get("units", []):
                 udesc = f"{u.get('tower', '')} {u.get('name', '')}".upper()
                 uid = u.get("unit_id", "").upper()
-                is_reopened = any(
-                    toks and all(tok in udesc or tok in uid for tok in toks)
-                    for toks in lift_tokens_list
-                )
+                is_reopened = any(toks and all(tok in udesc or tok in uid for tok in toks) for toks in lift_tokens_list)
                 if is_reopened:
                     u["status"] = "AVAILABLE"
                     continue
@@ -468,7 +514,9 @@ class TruthStore:
     def get_projects(self) -> list[dict[str, Any]]:
         """Returns list of all registered projects."""
         with self.get_connection() as conn:
-            rows = conn.execute("SELECT project_id, project_name, rera_registration_number, location, active_bsp_rate_sqft, updated_at FROM projects ORDER BY project_id").fetchall()
+            rows = conn.execute(
+                "SELECT project_id, project_name, rera_registration_number, location, active_bsp_rate_sqft, updated_at FROM projects ORDER BY project_id"
+            ).fetchall()
             return [dict(r) for r in rows]
 
     def _get_project_with_conn(self, conn: sqlite3.Connection, project_id: str) -> dict[str, Any] | None:
@@ -480,21 +528,42 @@ class TruthStore:
         diff_rows = conn.execute("SELECT * FROM reconciliation_diffs WHERE project_id = ?", (project_id,)).fetchall()
         res["reconciliation_diffs"] = [dict(r) for r in diff_rows]
 
-        constraint_rows = conn.execute("SELECT * FROM negative_constraints WHERE project_id = ?", (project_id,)).fetchall()
+        constraint_rows = conn.execute(
+            "SELECT * FROM negative_constraints WHERE project_id = ?", (project_id,)
+        ).fetchall()
         res["negative_constraints"] = [dict(r) for r in constraint_rows]
 
-        unit_rows = conn.execute("SELECT * FROM typologies WHERE project_id = ? ORDER BY unit_id", (project_id,)).fetchall()
+        unit_rows = conn.execute(
+            "SELECT * FROM typologies WHERE project_id = ? ORDER BY unit_id", (project_id,)
+        ).fetchall()
         units = []
         for u in unit_rows:
             ud = dict(u)
-            pricing = {k: ud.pop(k) for k in [
-                "bsp_rate_sqft", "bsp_total", "edc_idc_total", "car_parking_total",
-                "open_parking_status", "open_parking_amount", "club_total", "ifms_total",
-                "plc_total", "mandatory_additions_total", "subtotal_before_tax",
-                "gst_rate_pct", "gst_amount", "stamp_duty_pct", "stamp_duty_amount",
-                "total_taxes", "total_all_inclusive", "formatted_inr", "formatted_crores",
-                "phonetic_speech_text"
-            ]}
+            pricing = {
+                k: ud.pop(k)
+                for k in [
+                    "bsp_rate_sqft",
+                    "bsp_total",
+                    "edc_idc_total",
+                    "car_parking_total",
+                    "open_parking_status",
+                    "open_parking_amount",
+                    "club_total",
+                    "ifms_total",
+                    "plc_total",
+                    "mandatory_additions_total",
+                    "subtotal_before_tax",
+                    "gst_rate_pct",
+                    "gst_amount",
+                    "stamp_duty_pct",
+                    "stamp_duty_amount",
+                    "total_taxes",
+                    "total_all_inclusive",
+                    "formatted_inr",
+                    "formatted_crores",
+                    "phonetic_speech_text",
+                ]
+            }
             pricing["unspecified_items"] = []
             pricing["status"] = "STATUS_COMPLETE"
             ud["pricing"] = pricing
@@ -515,18 +584,37 @@ class TruthStore:
     def get_unit_pricing(self, project_id: str, unit_id: str) -> dict[str, Any] | None:
         """Sub-5ms direct indexed lookup of unit pricing breakdown and speech text."""
         with self.get_connection() as conn:
-            row = conn.execute("SELECT * FROM typologies WHERE project_id = ? AND unit_id = ?", (project_id, unit_id)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM typologies WHERE project_id = ? AND unit_id = ?", (project_id, unit_id)
+            ).fetchone()
             if not row:
                 return None
             ud = dict(row)
-            pricing = {k: ud.pop(k) for k in [
-                "bsp_rate_sqft", "bsp_total", "edc_idc_total", "car_parking_total",
-                "open_parking_status", "open_parking_amount", "club_total", "ifms_total",
-                "plc_total", "mandatory_additions_total", "subtotal_before_tax",
-                "gst_rate_pct", "gst_amount", "stamp_duty_pct", "stamp_duty_amount",
-                "total_taxes", "total_all_inclusive", "formatted_inr", "formatted_crores",
-                "phonetic_speech_text"
-            ]}
+            pricing = {
+                k: ud.pop(k)
+                for k in [
+                    "bsp_rate_sqft",
+                    "bsp_total",
+                    "edc_idc_total",
+                    "car_parking_total",
+                    "open_parking_status",
+                    "open_parking_amount",
+                    "club_total",
+                    "ifms_total",
+                    "plc_total",
+                    "mandatory_additions_total",
+                    "subtotal_before_tax",
+                    "gst_rate_pct",
+                    "gst_amount",
+                    "stamp_duty_pct",
+                    "stamp_duty_amount",
+                    "total_taxes",
+                    "total_all_inclusive",
+                    "formatted_inr",
+                    "formatted_crores",
+                    "phonetic_speech_text",
+                ]
+            }
             pricing["unspecified_items"] = []
             pricing["status"] = "STATUS_COMPLETE"
             ud["pricing"] = pricing
@@ -546,6 +634,6 @@ class TruthStore:
                     "projects": projects,
                     "typologies": typologies,
                     "reconciliation_diffs": diffs,
-                    "negative_constraints": constraints
-                }
+                    "negative_constraints": constraints,
+                },
             }

@@ -27,9 +27,7 @@ class Reconciler:
         self.project_dir = Path(project_dir)
         self.project_id = self.project_dir.name
 
-    def load_sources(
-        self, live_whatsapp_text: str | None = None, use_llm: bool = True
-    ) -> dict[str, Any]:
+    def load_sources(self, live_whatsapp_text: str | None = None, use_llm: bool = True) -> dict[str, Any]:
         """Loads RERA json, brochure text, cost sheet csv, and whatsapp broadcast."""
         rera_path = self.project_dir / "rera.json"
         brochure_path = self.project_dir / "brochure.txt"
@@ -46,7 +44,7 @@ class Reconciler:
 
         cost_sheet_items: dict[str, dict[str, Any]] = {}
         if cost_sheet_path.exists():
-            with open(cost_sheet_path, "r", encoding="utf-8") as f:
+            with open(cost_sheet_path, encoding="utf-8") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     cat = row.get("Category", "").strip().upper()
@@ -138,9 +136,7 @@ class Reconciler:
         # 2. Statutory Completion Date Resolution (RERA ALWAYS WINS)
         rera_completion = rera.get("sanctioned_completion_date", "2028-12-31")
         brochure_possession = (
-            "Diwali 2026"
-            if "Diwali 2026" in brochure
-            else ("December 2025" if "December 2025" in brochure else "N/A")
+            "Diwali 2026" if "Diwali 2026" in brochure else ("December 2025" if "December 2025" in brochure else "N/A")
         )
 
         reconciliation_diffs.append(
@@ -164,14 +160,10 @@ class Reconciler:
             or "Uttar Pradesh" in rera.get("authority", "")
         )
         if is_noida:
-            parking_legal_ref = (
-                "RERA Section 2(n) & Supreme Court (Nahalchand Laloochand)"
-            )
+            parking_legal_ref = "RERA Section 2(n) & Supreme Court (Nahalchand Laloochand)"
             parking_rule = "Supreme Court of India (Nahalchand Laloochand) & UP RERA Section 2(n): Open parking is common area and cannot be sold"
         else:
-            parking_legal_ref = (
-                "HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand)"
-            )
+            parking_legal_ref = "HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand)"
             parking_rule = "HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand): Open parking is common area and cannot be sold"
 
         reconciliation_diffs.append(
@@ -238,9 +230,7 @@ class Reconciler:
         prior_unit = (base_state.get("units") or [{}])[0] if base_state else {}
         prior_p = prior_unit.get("pricing", {}) if prior_unit else {}
         prior_super = (
-            Decimal(str(prior_unit.get("super_area_sqft", 1)))
-            if prior_unit.get("super_area_sqft")
-            else Decimal(1)
+            Decimal(str(prior_unit.get("super_area_sqft", 1))) if prior_unit.get("super_area_sqft") else Decimal(1)
         )
 
         edc_idc_rate = cost_sheet.get("EDC_IDC", {}).get("rate_inr", Decimal(0))
@@ -271,10 +261,14 @@ class Reconciler:
         elif prior_p.get("ifms_total") is not None and prior_super > 0:
             ifms_rate = Decimal(str(prior_p["ifms_total"])) / prior_super
 
+        plc_charge = Decimal(0)
+        if cost_sheet_overrides and "PLC" in cost_sheet_overrides:
+            plc_charge = cost_sheet_overrides["PLC"]
+        elif prior_p.get("plc_total") is not None:
+            plc_charge = Decimal(str(prior_p["plc_total"]))
+
         gst_rate = (
-            cost_sheet_overrides.get(
-                "GST", cost_sheet.get("GST", {}).get("rate_inr", Decimal("5.0"))
-            )
+            cost_sheet_overrides.get("GST", cost_sheet.get("GST", {}).get("rate_inr", Decimal("5.0")))
             if cost_sheet_overrides
             else Decimal(
                 str(
@@ -295,9 +289,7 @@ class Reconciler:
                 str(
                     prior_p.get(
                         "stamp_duty_pct",
-                        cost_sheet.get("STAMP_DUTY", {}).get(
-                            "rate_inr", Decimal("7.0")
-                        ),
+                        cost_sheet.get("STAMP_DUTY", {}).get("rate_inr", Decimal("7.0")),
                     )
                 )
             )
@@ -314,9 +306,7 @@ class Reconciler:
 
             # Check if this unit is flagged as sold out
             unit_desc = f"{tower} {name}".strip().upper()
-            is_sold_out = any(
-                k in unit_desc or (k and k in unit_id.upper()) for k in sold_out_keys
-            )
+            is_sold_out = any(k in unit_desc or (k and k in unit_id.upper()) for k in sold_out_keys)
             status = "SOLD_OUT" if is_sold_out else typ.get("status", "AVAILABLE")
 
             pricing = calculate_unit_pricing(
@@ -327,16 +317,13 @@ class Reconciler:
                 car_parking_charge=parking_charge,
                 club_membership_charge=club_charge,
                 ifms_rate_sqft=ifms_rate,
+                plc_charge=plc_charge,
                 gst_rate_pct=gst_rate,
                 stamp_duty_pct=stamp_rate,
             )
 
-            phonetic_speech = format_indian_currency_phonetic(
-                pricing["total_all_inclusive"]
-            )
-            commas_speech = format_indian_currency_commas(
-                pricing["total_all_inclusive"]
-            )
+            phonetic_speech = format_indian_currency_phonetic(pricing["total_all_inclusive"])
+            commas_speech = format_indian_currency_commas(pricing["total_all_inclusive"])
             crore_decimal = format_indian_crore_decimal(pricing["total_all_inclusive"])
 
             # Add area comparison diff for the flagship unit
@@ -364,9 +351,7 @@ class Reconciler:
                     "balcony_area_sqft": float(balcony),
                     "super_area_sqft": float(super_area),
                     "loading_percentage": float(pricing["loading_percentage"]),
-                    "carpet_efficiency_percentage": float(
-                        pricing["carpet_efficiency_percentage"]
-                    ),
+                    "carpet_efficiency_percentage": float(pricing["carpet_efficiency_percentage"]),
                     "status": status,
                     "pricing": {
                         "bsp_rate_sqft": int(pricing["bsp_rate_sqft"]),
@@ -378,9 +363,7 @@ class Reconciler:
                         "club_total": int(pricing["club_total"]),
                         "ifms_total": int(pricing["ifms_total"]),
                         "plc_total": int(pricing["plc_total"]),
-                        "mandatory_additions_total": int(
-                            pricing["mandatory_additions_total"]
-                        ),
+                        "mandatory_additions_total": int(pricing["mandatory_additions_total"]),
                         "subtotal_before_tax": int(pricing["subtotal_before_tax"]),
                         "gst_rate_pct": float(pricing["gst_rate_pct"]),
                         "gst_amount": int(pricing["gst_amount"]),
@@ -400,9 +383,7 @@ class Reconciler:
         return {
             "project_id": self.project_id,
             "project_name": rera.get("project_name", self.project_id),
-            "rera_registration_number": rera.get(
-                "rera_registration_number", "UNREGISTERED"
-            ),
+            "rera_registration_number": rera.get("rera_registration_number", "UNREGISTERED"),
             "promoter_name": rera.get("promoter_name", ""),
             "authority": rera.get("authority", ""),
             "sanctioned_completion_date": rera_completion,
@@ -414,9 +395,7 @@ class Reconciler:
             "extraction_ms": whatsapp_delta.extraction_ms,
             "changes_detected": whatsapp_delta.changes_detected,
             "needs_review": whatsapp_delta.needs_review,
-            "reopened_inventory": [
-                u.model_dump() for u in whatsapp_delta.reopened_inventory
-            ],
+            "reopened_inventory": [u.model_dump() for u in whatsapp_delta.reopened_inventory],
             "statutory_override_blocked": whatsapp_delta.statutory_override_attempted,
             "statutory_warning": whatsapp_delta.statutory_warning,
             "invalid_bsp_rate": whatsapp_delta.invalid_bsp_rate,

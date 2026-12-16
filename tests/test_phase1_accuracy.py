@@ -2,12 +2,13 @@
 
 from decimal import Decimal
 
+from fastapi.testclient import TestClient
+
 from app import app, store
 from backend.financial_math import calculate_unit_pricing
 from backend.phonetic_currency import format_indian_currency_phonetic
 from backend.query_simulator import evaluate_buyer_query
 from backend.whatsapp_extractor import extract_whatsapp_regex
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

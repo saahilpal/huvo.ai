@@ -1,39 +1,14 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-[#FAFAFA]">
+<html lang="en" class="h-full bg-[#FAFAF8]">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Huvo OS · Fact Engine — Real Estate Factual Accuracy & Ground-Truth Engine</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111827'/><text x='16' y='22' font-size='18' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='white'>H</text></svg>">
+  <meta name="description" content="Huvo Fact Engine: deterministic real-estate pricing ground truth, RERA statutory guard, and live webhook audit console.">
+  <title>Huvo Fact Engine — Real Estate Factual Accuracy & Ground-Truth Engine</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23141413'/><text x='16' y='22' font-size='18' font-family='serif' font-weight='bold' text-anchor='middle' fill='white'>H</text></svg>">
   
-  <!-- Google Fonts: Inter & JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
-          },
-          colors: {
-            canvas: '#FAFAFA',
-            surface: '#FFFFFF',
-            border: '#E5E7EB',
-            primary: {
-              DEFAULT: '#111827',
-              hover: '#1F2937'
-            }
-          }
-        }
-      }
-    }
-  </script>
+  <!-- Compiled Static CSS (zero runtime CDN compiler, zero external font requests) -->
+  <link rel="stylesheet" href="/static/styles.css">
 
   <style>
     html {
@@ -43,71 +18,58 @@
     .tabular-nums {
       font-variant-numeric: tabular-nums;
     }
+    h1, h2, h3 {
+      text-wrap: balance;
+    }
+    p, li {
+      text-wrap: pretty;
+    }
+    input::placeholder, textarea::placeholder {
+      color: #4B5563;
+      opacity: 1;
+    }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex="0"]:focus-visible {
+      outline: 2px solid #141413;
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
     ::-webkit-scrollbar {
       width: 5px;
       height: 5px;
     }
     ::-webkit-scrollbar-track {
-      background: #F3F4F6;
+      background: #F4F3EE;
     }
     ::-webkit-scrollbar-thumb {
-      background: #D1D5DB;
+      background: #D1CFC7;
       border-radius: 3px;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: #9CA3AF;
-    }
-
-    /* Polished Micro-Interactions & View Animations */
-    @keyframes fadeInSlide {
-      from {
-        opacity: 0;
-        transform: translateY(4px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    .view-section:not(.hidden) {
-      animation: fadeInSlide 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-
-    @keyframes pulseDot {
-      0%, 100% {
-        opacity: 1;
-        transform: scale(1);
-      }
-      50% {
-        opacity: 0.45;
-        transform: scale(0.92);
-      }
-    }
-
-    .status-pulse {
-      animation: pulseDot 2.2s infinite ease-in-out;
-    }
-
-    .card-interactive {
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    .card-interactive:hover {
-      border-color: #D1D5DB;
-      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+      background: #9E9B90;
     }
   </style>
 </head>
-<body class="h-full font-sans text-gray-900 bg-[#FAFAFA] flex flex-col overflow-hidden">
+<body class="h-[100dvh] font-sans text-[#141413] bg-[#FAFAF8] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]">
+  <noscript>
+    <div class="p-4 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 text-center">
+      JavaScript is required to run the interactive WhatsApp Simulator and Live Trace console.
+    </div>
+  </noscript>
 
   <!-- ==================== TOP NOTIFICATION TOAST CONTAINER ==================== -->
-  <div id="toastContainer" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full"></div>
+  <div id="toastContainer" role="status" aria-live="polite" class="fixed top-16 left-4 right-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 pointer-events-none sm:max-w-sm"></div>
 
   <!-- ==================== TOP NAVIGATION HEADER (56px) ==================== -->
   <header class="h-14 bg-white border-b border-gray-200 px-4 md:px-6 flex items-center justify-between z-20 shrink-0">
     <!-- Left: Mobile Menu Toggle & Brand -->
     <div class="flex items-center gap-3 shrink-0">
-      <button id="mobileMenuBtn" class="md:hidden p-1.5 text-gray-500 hover:text-gray-900 rounded-md hover:bg-gray-100 transition-colors" aria-label="Toggle Navigation Menu">
+      <button id="mobileMenuBtn" type="button" aria-expanded="false" aria-controls="sidebar" class="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-gray-600 hover:text-gray-900 rounded-md hover:bg-gray-100 transition-colors" aria-label="Toggle Navigation Menu">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
         </svg>
@@ -118,7 +80,7 @@
           H
         </div>
         <div class="flex items-baseline gap-2">
-          <span class="font-semibold text-sm tracking-tight text-gray-900 whitespace-nowrap">Huvo OS · Fact Engine</span>
+          <h1 class="font-semibold text-sm tracking-tight text-gray-900 whitespace-nowrap">Huvo Fact Engine</h1>
         </div>
       </div>
     </div>
@@ -127,13 +89,13 @@
     <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md mx-2 text-xs font-medium text-gray-700 whitespace-nowrap">
       <span id="headerProjectName">Sector 79 Heights</span>
       <span class="text-gray-300">·</span>
-      <span id="headerReraId" class="text-gray-500 font-mono text-[11px]">GGM/79/2024/01 (HARERA)</span>
+      <span id="headerReraId" class="text-gray-600 font-mono text-[11px]">GGM/79/2024/01 (HARERA)</span>
     </div>
 
     <!-- Right: Status Indicator (Calm, bare, zero clip) -->
     <div class="flex items-center gap-2 shrink-0">
       <div class="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-800 text-xs whitespace-nowrap">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 status-pulse"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
         <span class="font-medium text-[11px]">Online</span>
       </div>
     </div>
@@ -147,10 +109,10 @@
       <div class="p-4 space-y-6 overflow-y-auto">
         <!-- Projects Section -->
         <div>
-          <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2 px-2">
+          <div class="text-[11px] font-semibold text-gray-600 uppercase tracking-wider mb-2 px-2">
             Target Project
           </div>
-          <nav class="space-y-1" id="projectList">
+          <nav class="space-y-1" id="projectList" aria-label="Target projects">
             <button data-project-id="PRJ-GGM-79" class="project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between bg-gray-900 text-white">
               <span class="truncate">Sector 79 Heights — Gurugram</span>
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
@@ -160,68 +122,46 @@
               <span class="w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0"></span>
             </button>
           </nav>
+          <div class="mt-3 pt-3 border-t border-gray-200 px-1">
+            <a id="externalSimulatorLinkNav" href="https://huvo-whatsapp-simulator.vercel.app" target="_blank" rel="noopener noreferrer" class="w-full min-h-[44px] px-2.5 py-2 rounded-md border border-[#D8D5CC] bg-white hover:bg-[#F4F3EE] text-xs font-semibold text-[#141413] flex items-center justify-between transition-colors">
+              <span>WhatsApp Simulator</span>
+              <span class="font-mono text-[11px] text-gray-600">External</span>
+            </a>
+          </div>
         </div>
 
-        <!-- Guided 3 Steps Navigation -->
+        <!-- Navigation -->
         <div>
-          <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2 px-2">
-            Guided Workflow
+          <div class="text-[11px] font-semibold text-gray-600 uppercase tracking-wider mb-2 px-2">
+            Workspace
           </div>
-          <nav class="space-y-1.5">
-            <!-- Step 1 Button -->
-            <button id="viewBtn-step1" class="view-nav-btn w-full text-left p-2.5 rounded-md text-xs font-medium transition-colors bg-gray-100 text-gray-900 border border-gray-200 shadow-xs">
-              <div class="flex items-center gap-2">
-                <span class="w-4 h-4 rounded-full bg-gray-900 text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0">1</span>
-                <span class="font-semibold text-xs text-gray-900 truncate">Sources & Updates</span>
-              </div>
-              <p class="text-[10px] text-gray-500 font-normal mt-1 leading-snug line-clamp-2">
-                Upload collateral or paste updates; RERA rules automatically override marketing claims.
-              </p>
+          <nav class="space-y-1.5" aria-label="Workspace navigation">
+            <!-- Step 1 Button (Default) -->
+            <button id="viewBtn-step1" class="view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors bg-[#F4F3EE] text-[#141413] border border-[#D8D5CC] flex items-center">
+              <span class="font-semibold text-xs text-gray-900 truncate">Sources &amp; Logs</span>
             </button>
 
             <!-- Step 2 Button -->
-            <button id="viewBtn-step2" class="view-nav-btn w-full text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent">
-              <div class="flex items-center gap-2">
-                <span class="w-4 h-4 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center text-[10px] font-mono font-bold shrink-0">2</span>
-                <span class="font-semibold text-xs text-gray-900 truncate">Verified Price & Voice Bot</span>
-              </div>
-              <p class="text-[10px] text-gray-500 font-normal mt-1 leading-snug line-clamp-2">
-                What Huvo's voice agent reads in under 5 ms during a live call.
-              </p>
+            <button id="viewBtn-step2" class="view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent flex items-center">
+              <span class="font-semibold text-xs text-gray-900 truncate">Verified Pricing</span>
             </button>
 
             <!-- Step 3 Button -->
-            <button id="viewBtn-step3" class="view-nav-btn w-full text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <span class="w-4 h-4 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center text-[10px] font-mono font-bold shrink-0">3</span>
-                  <span class="font-semibold text-xs text-gray-900 truncate">Pre-Launch Fact Checks</span>
-                </div>
-                <span id="sidebarAuditBadge" class="px-1.5 py-0.5 text-[10px] font-mono bg-gray-100 text-gray-700 rounded whitespace-nowrap">--/--</span>
-              </div>
-              <p class="text-[10px] text-gray-500 font-normal mt-1 leading-snug line-clamp-2">
-                Automated RERA and pricing assertions before going live.
-              </p>
+            <button id="viewBtn-step3" class="view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent flex items-center justify-between">
+              <span class="font-semibold text-xs text-gray-900 truncate">Fact Checks</span>
+              <span id="sidebarAuditBadge" class="px-1.5 py-0.5 text-[10px] font-mono bg-gray-100 text-gray-700 rounded whitespace-nowrap">--/--</span>
             </button>
           </nav>
         </div>
       </div>
 
       <!-- Sidebar Footer -->
-      <div class="p-4 border-t border-gray-200 bg-gray-50 text-[11px] text-gray-500 space-y-1 shrink-0">
+      <div class="p-4 border-t border-gray-200 bg-gray-50 text-[11px] text-gray-600 space-y-1 shrink-0">
         <div class="flex items-center justify-between">
-          <span>Storage</span>
-          <span class="font-mono text-gray-700">SQLite WAL</span>
+          <span>Last Latency</span>
+          <span id="sidebarLatencyValue" class="font-mono text-gray-700 tabular-nums">N/A</span>
         </div>
-        <div class="flex items-center justify-between">
-          <span>Read Latency</span>
-          <span class="font-mono text-emerald-700 font-medium">&lt;2ms</span>
-        </div>
-        <div class="flex items-center justify-between">
-          <span>Audit Engine</span>
-          <span class="font-mono text-gray-700 whitespace-nowrap">20-Question RERA Benchmark</span>
-        </div>
-        <div class="pt-2 mt-2 border-t border-gray-200 text-[10px] text-gray-400 leading-snug">
+        <div class="pt-2 mt-2 border-t border-gray-200 text-[10px] text-gray-600 leading-snug">
           Unofficial prototype — not affiliated with Huvo AI.
         </div>
       </div>
@@ -234,14 +174,14 @@
     <main class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6">
 
       <!-- Dynamic Notice / Warning Banner -->
-      <div id="statusNoticeBanner" class="hidden p-4 rounded-lg border text-xs transition-all duration-150">
+      <div id="statusNoticeBanner" class="hidden p-4 rounded-lg border text-xs transition-opacity duration-150">
         <div class="flex items-start gap-3">
           <div id="statusNoticeIcon" class="shrink-0 mt-0.5"></div>
           <div class="flex-1">
             <h4 id="statusNoticeTitle" class="font-semibold text-xs mb-0.5"></h4>
             <p id="statusNoticeMessage" class="text-xs text-gray-600"></p>
           </div>
-          <button id="closeNoticeBtn" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Dismiss notice">
+          <button id="closeNoticeBtn" class="text-gray-600 hover:text-gray-900 p-1" aria-label="Dismiss notice">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -253,20 +193,12 @@
       <div id="viewSection-step1" class="view-section space-y-6">
         
         <!-- Step 1 Header with 1-Click Reset to Default -->
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-lg border border-gray-200 shadow-xs">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-mono font-bold">1</span>
-              <h2 class="text-sm font-semibold text-gray-900">Sources & Updates</h2>
-            </div>
-            <p class="text-xs text-gray-500 mt-0.5">
-              Upload a builder cost sheet/brochure or paste a price update; RERA rules automatically override marketing claims.
-            </p>
-          </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-lg border border-gray-200">
+          <h2 class="text-sm font-semibold text-gray-900">Sources &amp; Logs</h2>
 
           <div class="flex items-center gap-2">
             <button id="resetProjectBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-medium transition-colors">
-              <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
               </svg>
               <span>Reset to Default</span>
@@ -275,11 +207,11 @@
         </div>
 
         <!-- Safe File Upload Dropzone & Sample Downloads -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-4">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
           <div>
             <h3 class="text-sm font-semibold text-gray-900">Upload Project File</h3>
-            <p class="text-xs text-gray-500 mt-0.5">
-              Extract rates and block unauthorized marketing claims under RERA.
+            <p class="text-xs text-gray-600 mt-0.5">
+              Parse PDF, CSV, or TXT files and check against RERA rules.
             </p>
           </div>
 
@@ -298,7 +230,7 @@
               <div class="text-xs text-gray-700">
                 <span class="font-semibold text-gray-900 hover:underline">Click to upload collateral</span> or drag and drop
               </div>
-              <p class="text-[11px] text-gray-400">
+              <p class="text-[11px] text-gray-600">
                 PDF, CSV, or TXT · Max 2 MB
               </p>
             </div>
@@ -306,14 +238,14 @@
 
           <!-- 1-Click Sample File Downloads -->
           <div class="pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span class="text-gray-500 font-medium">Download Sample Test Files:</span>
+            <span class="text-gray-600 font-medium">Download Sample Test Files:</span>
             <div class="flex flex-wrap items-center gap-2">
               <a 
                 href="/api/v1/samples/sample_brochure.pdf" 
                 download="sample_brochure.pdf"
                 class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded text-xs transition-colors"
               >
-                <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
                 <span>Sample Marketing Brochure (.pdf)</span>
@@ -323,7 +255,7 @@
                 download="sample_cost_sheet.csv"
                 class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded text-xs transition-colors"
               >
-                <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
                 <span>Sample Revised Cost Sheet (.csv)</span>
@@ -332,31 +264,31 @@
           </div>
 
           <!-- Active Document Processing Pipeline State (Real progressive state) -->
-          <div id="uploadPipelineCard" class="hidden p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+          <div id="uploadPipelineCard" class="hidden pt-4 border-t border-gray-200 space-y-3">
             <div class="flex items-center justify-between text-xs">
               <div class="flex items-center gap-2">
                 <svg class="w-4 h-4 text-gray-700 animate-spin" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                   <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                 </svg>
-                <span class="font-semibold text-gray-900" id="uploadPipelineStageTitle">Ingesting Document Stream...</span>
+                <span class="font-semibold text-gray-900" id="uploadPipelineStageTitle">Preparing upload...</span>
               </div>
-              <span class="font-mono text-[11px] text-gray-500" id="uploadPipelinePercent">35%</span>
+              <span class="font-mono text-[11px] text-gray-600 tabular-nums" id="uploadPipelinePercent">0%</span>
             </div>
 
             <!-- Progress Bar -->
             <div class="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
-              <div id="uploadProgressBar" class="bg-gray-900 h-1.5 rounded-full transition-all duration-300 w-[35%]"></div>
+              <div id="uploadProgressBar" class="bg-gray-900 h-1.5 rounded-full transition-colors duration-300" style="width: 0%"></div>
             </div>
 
             <!-- Pipeline Step Telemetry -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] font-mono text-gray-500">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] font-mono text-gray-600">
               <div class="flex items-center gap-1.5">
                 <span id="pipelineStep1Dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
                 <span id="pipelineStep1Label" class="truncate">1. In-Memory Byte Stream</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <span id="pipelineStep2Dot" class="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0 status-pulse"></span>
+                <span id="pipelineStep2Dot" class="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0"></span>
                 <span id="pipelineStep2Label" class="truncate">2. OCR / Text Extraction</span>
               </div>
               <div class="flex items-center gap-1.5">
@@ -374,19 +306,19 @@
           </div>
 
           <!-- Structured Post-Upload Summary Card (Appears after file upload) -->
-          <div id="uploadSummaryCard" class="hidden p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
-            <div class="flex items-center justify-between border-b border-gray-200 pb-2">
+          <div id="uploadSummaryCard" class="hidden pt-4 border-t border-gray-200 space-y-3">
+            <div class="flex items-center justify-between pb-2">
               <div class="flex items-center gap-2">
                 <span class="font-semibold text-xs text-gray-900" id="uploadSummaryFilename">filename.pdf</span>
-                <span class="text-[10px] font-mono text-gray-500 px-1.5 py-0.5 bg-white border border-gray-200 rounded" id="uploadSummaryType">PDF</span>
+                <span class="text-[10px] font-mono text-gray-600 px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded" id="uploadSummaryType">PDF</span>
               </div>
               <span class="text-[11px] font-mono text-emerald-700 font-medium" id="uploadSummaryExtractor">pypdf_extractor</span>
             </div>
 
             <!-- Extracted Fields Table -->
-            <div class="overflow-x-auto border border-gray-200 rounded bg-white">
+            <div tabindex="0" aria-label="Extracted document fields table" class="overflow-x-auto border border-gray-200 rounded bg-white">
               <table class="w-full text-left text-xs">
-                <thead class="bg-gray-50 border-b border-gray-200 text-gray-500 font-medium text-[11px]">
+                <thead class="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium text-[11px]">
                   <tr>
                     <th class="py-2 px-3">Field</th>
                     <th class="py-2 px-3">Extracted Value</th>
@@ -416,12 +348,12 @@
         </div>
 
         <!-- Price & Inventory Update Box -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs">
+        <div class="bg-white rounded-lg border border-gray-200 p-5">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
               <h3 class="text-sm font-semibold text-gray-900">Price & Inventory Update</h3>
-              <p class="text-xs text-gray-500">
-                Paste sales rate revisions or inventory notices to update the ground-truth store in real time.
+              <p class="text-xs text-gray-600">
+                Paste rate revisions or inventory notices to update project facts.
               </p>
             </div>
             
@@ -436,12 +368,13 @@
             <div class="relative">
               <textarea 
                 id="updateInput" 
+                aria-label="Price and inventory update text"
                 rows="4" 
                 maxlength="2000"
                 placeholder="Paste a rate revision or sold-out notice, e.g. 3BHK base rate revised to ₹8,600/sq ft, Tower C sold out"
-                class="w-full text-xs font-mono text-gray-800 bg-gray-50 border border-gray-200 rounded-md p-3 focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900 transition-colors placeholder:text-gray-400 resize-none"
+                class="w-full text-xs font-mono text-gray-800 bg-gray-50 border border-gray-200 rounded-md p-3 focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900 transition-colors resize-none"
               ></textarea>
-              <div class="flex items-center justify-between mt-1 text-[11px] text-gray-400">
+              <div class="flex items-center justify-between mt-1 text-[11px] text-gray-600">
                 <span id="updateValidationInline" class="text-red-600 font-medium"></span>
                 <span id="charCounter" class="font-mono">0 / 2000</span>
               </div>
@@ -451,7 +384,7 @@
             <div class="space-y-2.5 pt-1">
               <!-- Quick Tests Row -->
               <div class="flex flex-wrap items-center gap-2 text-xs">
-                <span class="text-gray-400 text-[11px]">Quick Tests:</span>
+                <span class="text-gray-600 text-[11px]">Quick Tests:</span>
                 <button type="button" id="presetHikeBtn" class="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded text-xs transition-colors">
                   Rate Hike to ₹8,600 & Tower C Sold Out
                 </button>
@@ -462,10 +395,10 @@
 
               <!-- Action Bar Row: Timestamp on Left, Apply on Right -->
               <div class="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
-                <span id="updateTimestampText" class="text-[11px] font-mono text-gray-400">Last Applied: None</span>
+                <span id="updateTimestampText" class="text-[11px] font-mono text-gray-600">Last Applied: None</span>
                 <button 
                   id="applyUpdateBtn" 
-                  class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-gray-900 hover:bg-gray-800 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-xs font-medium rounded-md transition-colors shadow-xs shrink-0 whitespace-nowrap"
+                  class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-gray-900 hover:bg-gray-800 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-xs font-medium rounded-md transition-colors shrink-0 whitespace-nowrap"
                 >
                   <svg id="applyBtnSpinner" class="w-3.5 h-3.5 animate-spin hidden" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -479,22 +412,22 @@
         </div>
 
         <!-- Source Conflicts Resolved Table -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-4">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-sm font-semibold text-gray-900">Source Conflicts</h3>
-              <p class="text-xs text-gray-500">
-                Split-authority cascade: Statutory RERA mandates permanently overrule marketing brochures; timestamped updates control commercial pricing.
+              <p class="text-xs text-gray-600">
+                Statutory RERA rules overrule brochures; latest updates set commercial rates.
               </p>
             </div>
-            <span class="text-[11px] font-mono text-gray-500 px-2 py-0.5 bg-gray-100 rounded whitespace-nowrap">
+            <span class="text-[11px] font-mono text-gray-600 px-2 py-0.5 bg-gray-100 rounded whitespace-nowrap">
               Authority Enforced
             </span>
           </div>
 
-          <div class="border border-gray-200 rounded-md overflow-hidden">
+          <div tabindex="0" aria-label="Source conflicts table" class="overflow-x-auto border border-gray-200 rounded-md">
             <table class="w-full text-left text-xs table-auto">
-              <thead class="bg-gray-50 border-b border-gray-200 text-gray-500 font-medium">
+              <thead class="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
                 <tr>
                   <th class="py-2.5 px-3 w-[105px] text-[11px]">Fact Type</th>
                   <th class="py-2.5 px-3 w-[125px] text-[11px]">Field</th>
@@ -513,16 +446,16 @@
         </div>
 
         <!-- Blocked Claims (RERA) -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-3">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-sm font-semibold text-gray-900">Blocked Claims (RERA)</h3>
-              <p class="text-xs text-gray-500">
-                Statutory legal prohibitions and active inventory freeze rules enforced at the runtime tool boundary.
+              <p class="text-xs text-gray-600">
+                Active RERA prohibitions and inventory freezes.
               </p>
             </div>
-            <span class="text-[11px] font-mono text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded whitespace-nowrap">
-              Runtime Block Active
+            <span class="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded whitespace-nowrap">
+              RERA Locked
             </span>
           </div>
 
@@ -532,18 +465,18 @@
         </div>
 
         <!-- Live WhatsApp Webhook & Price History Feed -->
-        <div id="webhookFeedCard" class="bg-white border border-gray-200 rounded-lg p-5 shadow-xs space-y-4">
+        <div id="webhookFeedCard" class="bg-white border border-gray-200 rounded-lg p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-semibold text-gray-900">Live WhatsApp Webhook &amp; Price History</h3>
-              <p class="text-xs text-gray-500 mt-0.5">Canonical out-of-band updates and append-only price timeline.</p>
+              <p class="text-xs text-gray-600 mt-0.5">Inbound webhook events and price history.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <span id="webhookStorageModeBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-gray-700">storage: checking...</span>
+              <span id="webhookStorageModeBadge" class="hidden"></span>
               <span id="webhookCanonicalBspBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-gray-700">BSP: —</span>
-              <span id="webhookLastUpdated" class="text-[11px] text-gray-400">Updated: —</span>
+              <span id="webhookLastUpdated" class="text-[11px] text-gray-600">Updated: —</span>
               <label class="inline-flex items-center gap-1 text-[11px] text-gray-600 cursor-pointer select-none">
-                <input id="webhookAutoRefresh" type="checkbox" class="rounded border-gray-300 text-gray-900 focus:ring-gray-500">
+                <input id="webhookAutoRefresh" type="checkbox" checked class="rounded border-gray-300 text-gray-900 focus:ring-gray-500">
                 <span>Auto (10s)</span>
               </label>
               <button id="refreshWebhookBtn" type="button" class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50 transition-colors">Refresh</button>
@@ -552,17 +485,17 @@
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="min-w-0 space-y-2">
-              <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500">Recent Webhook Events</h4>
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-600">Recent Webhook Events</h4>
               <div id="webhookEventsList" class="space-y-2 text-xs text-gray-600">
-                <div class="p-3 bg-gray-50 border border-gray-200 rounded text-gray-500">Loading webhook events...</div>
+                <div class="p-3 bg-gray-50 border border-gray-200 rounded text-gray-600">Loading webhook events...</div>
               </div>
             </div>
 
             <div class="min-w-0 space-y-2">
-              <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500">Append-Only Price History</h4>
-              <div class="overflow-x-auto border border-gray-200 rounded">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-600">Append-Only Price History</h4>
+              <div tabindex="0" aria-label="Append-only price history table" class="overflow-x-auto border border-gray-200 rounded">
                 <table class="min-w-full divide-y divide-gray-200 text-xs">
-                  <thead class="bg-gray-50 text-gray-500">
+                  <thead class="bg-gray-50 text-gray-600">
                     <tr>
                       <th class="px-2.5 py-2 text-left font-medium">Unit / Field</th>
                       <th class="px-2.5 py-2 text-left font-medium">Change</th>
@@ -571,7 +504,7 @@
                     </tr>
                   </thead>
                   <tbody id="priceHistoryBody" class="divide-y divide-gray-200 bg-white text-gray-700">
-                    <tr><td colspan="4" class="px-2.5 py-3 text-gray-500">Loading price history...</td></tr>
+                    <tr><td colspan="4" class="px-2.5 py-3 text-gray-600">Loading price history...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -581,7 +514,7 @@
 
         <!-- Guided Navigation Link to Step 2 -->
         <div class="flex justify-end pt-2">
-          <button id="goToStep2Btn" class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-md text-xs font-medium transition-colors shadow-xs">
+          <button id="goToStep2Btn" class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-md text-xs font-medium transition-colors">
             <span>Next: View Verified Price</span>
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
@@ -595,14 +528,8 @@
       <div id="viewSection-step2" class="view-section hidden space-y-6">
 
         <!-- Step 2 Header -->
-        <div class="bg-white p-4 rounded-lg border border-gray-200 shadow-xs">
-          <div class="flex items-center gap-2">
-            <span class="w-5 h-5 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-mono font-bold">2</span>
-            <h2 class="text-sm font-semibold text-gray-900">Verified Price & Voice Bot</h2>
-          </div>
-          <p class="text-xs text-gray-500 mt-0.5">
-            What Huvo's voice agent reads in under 5 ms during a live call.
-          </p>
+        <div class="bg-white p-4 rounded-lg border border-gray-200">
+          <h2 class="text-sm font-semibold text-gray-900">Verified Pricing</h2>
         </div>
 
         <!-- Unit Selector Bar -->
@@ -618,7 +545,7 @@
               <input id="canonicalModeToggle" type="checkbox" class="rounded border-gray-300 text-gray-900 focus:ring-gray-500">
               <span>Live Webhook Sync</span>
             </label>
-            <div class="text-[11px] font-mono text-gray-500 whitespace-nowrap" id="unitStatusIndicator">
+            <div class="text-[11px] font-mono text-gray-600 whitespace-nowrap" id="unitStatusIndicator">
               Verified Complete
             </div>
           </div>
@@ -626,53 +553,53 @@
 
         <!-- Top Pricing Summary Card -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div class="md:col-span-2 bg-white rounded-lg border border-gray-200 p-5 shadow-xs flex flex-col justify-between">
+          <div class="md:col-span-2 bg-white rounded-lg border border-gray-200 p-5 flex flex-col justify-between">
             <div>
-              <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">All-Inclusive Total Amount</span>
+              <span class="text-[11px] font-medium text-gray-600 uppercase tracking-wider">All-Inclusive Total Amount</span>
               <div class="flex items-baseline gap-3 mt-1">
                 <span id="metricAllInclusiveINR" class="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight tabular-nums">--</span>
-                <span id="metricAllInclusiveCrores" class="text-sm font-semibold text-gray-500 font-mono">(--)</span>
+                <span id="metricAllInclusiveCrores" class="text-sm font-semibold text-gray-600 font-mono">(--)</span>
               </div>
-              <p class="text-xs text-gray-500 mt-1">
-                Fully itemized price including Base Rate, EDC/IDC, Covered Car Parking bay, Club Membership, IFMS, 5% GST, and 7% Stamp Duty.
+              <p class="text-xs text-gray-600 mt-1">
+                Includes Base Rate, EDC/IDC, covered parking, club, IFMS, 5% GST, and 7% stamp duty.
               </p>
             </div>
 
             <!-- Area Breakdown Strip -->
             <div class="mt-4 pt-3 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
-                <span class="text-gray-400 block text-[10px] uppercase">RERA Carpet Area</span>
+                <span class="text-gray-600 block text-[10px] uppercase">RERA Carpet Area</span>
                 <span id="metricCarpetArea" class="font-medium text-gray-900 font-mono">1,180.0 sq ft</span>
               </div>
               <div>
-                <span class="text-gray-400 block text-[10px] uppercase">Balcony Area</span>
+                <span class="text-gray-600 block text-[10px] uppercase">Balcony Area</span>
                 <span id="metricBalconyArea" class="font-medium text-gray-900 font-mono">155.0 sq ft</span>
               </div>
               <div>
-                <span class="text-gray-400 block text-[10px] uppercase">Loading %</span>
+                <span class="text-gray-600 block text-[10px] uppercase">Loading %</span>
                 <span id="metricLoadingPct" class="font-medium text-gray-900 font-mono">56.8% Loading</span>
               </div>
               <div>
-                <span class="text-gray-400 block text-[10px] uppercase">Efficiency %</span>
+                <span class="text-gray-600 block text-[10px] uppercase">Efficiency %</span>
                 <span id="metricEfficiencyPct" class="font-medium text-gray-900 font-mono">63.8% Efficiency</span>
               </div>
             </div>
           </div>
 
           <!-- Base Rate & Parking Policy Card -->
-          <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs flex flex-col justify-between space-y-4">
+          <div class="bg-white rounded-lg border border-gray-200 p-5 flex flex-col justify-between space-y-4">
             <div>
-              <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Active Base Rate (BSP)</span>
+              <span class="text-[11px] font-medium text-gray-600 uppercase tracking-wider">Active Base Rate (BSP)</span>
               <div class="text-2xl font-bold text-gray-900 font-mono mt-1 tabular-nums" id="metricBspRate">
                 ₹8,600 / sq ft
               </div>
-              <span class="inline-block mt-1 text-[11px] text-gray-500">Overridden via Latest Update</span>
+              <span class="inline-block mt-1 text-[11px] text-gray-600">Overridden via Latest Update</span>
             </div>
 
             <div class="pt-3 border-t border-gray-100">
-              <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Open Parking Policy</span>
+              <span class="text-[11px] font-medium text-gray-600 uppercase tracking-wider">Open Parking Policy</span>
               <div class="text-xs font-semibold text-gray-900 mt-1">₹0 · Not Saleable (RERA)</div>
-              <p class="text-[11px] text-gray-500 mt-0.5">
+              <p class="text-[11px] text-gray-600 mt-0.5">
                 Supreme Court of India (Nahalchand Laloochand) & HARERA rules prohibit sale of open bays as independent units.
               </p>
             </div>
@@ -680,14 +607,14 @@
         </div>
 
         <!-- Itemized Cost Schedule Table -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-3">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-semibold text-gray-900">Itemized Cost Sheet</h3>
           </div>
 
-          <div class="overflow-x-auto border border-gray-200 rounded-md">
+          <div tabindex="0" aria-label="Itemized cost sheet table" class="overflow-x-auto border border-gray-200 rounded-md">
             <table class="w-full text-left text-xs">
-              <thead class="bg-gray-50 border-b border-gray-200 text-gray-500 font-medium">
+              <thead class="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
                 <tr>
                   <th class="py-2.5 px-3">Component</th>
                   <th class="py-2.5 px-3">Computation Basis</th>
@@ -704,12 +631,12 @@
         </div>
 
         <!-- Voice Agent Output Card -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-3">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-sm font-semibold text-gray-900">Voice Agent Output</h3>
-              <p class="text-xs text-gray-500">
-                Phonetic representation for speech synthesizers (TTS) to prevent digit-by-digit reading errors.
+              <p class="text-xs text-gray-600">
+                Phonetic currency string and script for TTS.
               </p>
             </div>
             <button id="copyVoiceTextBtn" class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs rounded transition-colors whitespace-nowrap">
@@ -722,13 +649,13 @@
 
           <div class="p-3 bg-gray-50 border border-gray-200 rounded-md space-y-2">
             <div>
-              <span class="text-[10px] uppercase font-semibold text-gray-400 tracking-wider">Phonetic Currency Speech String</span>
+              <span class="text-[10px] uppercase font-semibold text-gray-600 tracking-wider">Phonetic Currency Speech String</span>
               <div id="phoneticSpeechString" class="text-sm font-semibold text-gray-900 mt-0.5">
                 "1 crore 96 lakh 78 thousand rupees"
               </div>
             </div>
             <div class="pt-2 border-t border-gray-200">
-              <span class="text-[10px] uppercase font-semibold text-gray-400 tracking-wider">Full Synthesized Voice Agent Script</span>
+              <span class="text-[10px] uppercase font-semibold text-gray-600 tracking-wider">Full Synthesized Voice Agent Script</span>
               <p id="conversationalVoiceScript" class="text-xs text-gray-700 mt-0.5 leading-relaxed">
                 "The all-inclusive price for the 3BHK Luxury unit is 1 crore 96 lakh 78 thousand rupees. This includes base price, covered parking, club charges, and all statutory taxes. Open parking cannot be sold by law."
               </p>
@@ -737,11 +664,11 @@
         </div>
 
         <!-- Ask a Buyer Question Live Simulator -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-4">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
           <div>
             <h3 class="text-sm font-semibold text-gray-900">Ask a Buyer Question</h3>
-            <p class="text-xs text-gray-500">
-              Test runtime voice agent queries directly against facts.db to inspect millisecond answers and RERA guard enforcement.
+            <p class="text-xs text-gray-600">
+              Query facts.db to inspect responses and RERA guards.
             </p>
           </div>
 
@@ -766,6 +693,7 @@
             <input 
               type="text" 
               id="simQueryInput" 
+              aria-label="Buyer question"
               placeholder="Ask a question about pricing, carpet area, possession, or parking..."
               class="flex-1 text-xs text-gray-800 bg-gray-50 border border-gray-200 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900"
             />
@@ -777,13 +705,13 @@
           <!-- Simulator Response Box -->
           <div id="simResultBox" class="hidden p-4 bg-gray-50 border border-gray-200 rounded-md space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-[10px] uppercase font-semibold text-gray-400 tracking-wider">Engine Voice Response</span>
+              <span class="text-[10px] uppercase font-semibold text-gray-600 tracking-wider">Engine Voice Response</span>
               <span id="simLatencyBadge" class="text-[10px] font-mono text-gray-600 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded whitespace-nowrap">
                 --
               </span>
             </div>
             <div id="simAnswerText" class="text-xs text-gray-900 leading-relaxed font-medium"></div>
-            <div id="simSourceCitation" class="text-[11px] text-gray-500 border-t border-gray-200 pt-1.5 flex items-center justify-between">
+            <div id="simSourceCitation" class="text-[11px] text-gray-600 border-t border-gray-200 pt-1.5 flex items-center justify-between">
               <span>Authority: --</span>
               <span class="font-mono text-[10px]">facts.db / typologies</span>
             </div>
@@ -792,7 +720,7 @@
 
         <!-- Guided Navigation Link to Step 3 -->
         <div class="flex justify-end pt-2">
-          <button id="goToStep3Btn" class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-md text-xs font-medium transition-colors shadow-xs">
+          <button id="goToStep3Btn" class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-md text-xs font-medium transition-colors">
             <span>Next: Run 20 Fact Checks</span>
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
@@ -806,31 +734,25 @@
       <div id="viewSection-step3" class="view-section hidden space-y-6">
 
         <!-- Step 3 Header -->
-        <div class="bg-white p-4 rounded-lg border border-gray-200 shadow-xs">
-          <div class="flex items-center gap-2">
-            <span class="w-5 h-5 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-mono font-bold">3</span>
-            <h2 class="text-sm font-semibold text-gray-900">Pre-Launch Fact Checks (20 Assertions)</h2>
-          </div>
-          <p class="text-xs text-gray-500 mt-0.5">
-            Automated RERA and pricing assertions before going live.
-          </p>
+        <div class="bg-white p-4 rounded-lg border border-gray-200">
+          <h2 class="text-sm font-semibold text-gray-900">Fact Checks</h2>
         </div>
 
         <!-- Summary Bar -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-semibold text-gray-900">20 Pre-Launch Fact Assertions</h3>
             </div>
-            <p class="text-xs text-gray-500 mt-0.5">
-              Automated regression suite testing carpet area disclosures, prohibited parking charges, GST calculations, and timestamp overrides.
+            <p class="text-xs text-gray-600 mt-0.5">
+              Tests carpet area, parking rules, GST, and rate overrides.
             </p>
           </div>
 
           <div class="flex items-center gap-2.5">
             <div class="text-right mr-2 hidden sm:block">
               <div class="text-xs font-mono font-semibold text-gray-900" id="auditScoreText">Not Run Yet</div>
-              <div class="text-[11px] text-gray-400 font-mono" id="auditLatencyText">Execution Time: --</div>
+              <div class="text-[11px] text-gray-600 font-mono" id="auditLatencyText">Execution Time: --</div>
             </div>
 
             <button id="runAuditBtn" class="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-900 hover:bg-gray-800 text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap">
@@ -841,7 +763,7 @@
             </button>
 
             <button id="exportAuditJsonBtn" class="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-md transition-colors whitespace-nowrap">
-              <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
               <span>Export Audit JSON</span>
@@ -850,10 +772,10 @@
         </div>
 
         <!-- Benchmark Assertions Table -->
-        <div class="bg-white rounded-lg border border-gray-200 p-5 shadow-xs space-y-4">
+        <div class="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-semibold text-gray-900">Benchmark Assertions</h3>
-            <span class="text-[11px] font-mono text-gray-400">Strict RERA Legal & Financial Invariants</span>
+            <span class="text-[11px] font-mono text-gray-600">RERA Legal &amp; Financial Invariants</span>
           </div>
 
           <!-- Category Filter Pills -->
@@ -878,9 +800,9 @@
             </button>
           </div>
 
-          <div class="overflow-x-auto border border-gray-200 rounded-md">
+          <div tabindex="0" aria-label="Benchmark assertions table" class="overflow-x-auto border border-gray-200 rounded-md">
             <table class="w-full text-left text-xs">
-              <thead class="bg-gray-50 border-b border-gray-200 text-gray-500 font-medium">
+              <thead class="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
                 <tr>
                   <th class="py-2.5 px-3">Check</th>
                   <th class="py-2.5 px-3">Why It Matters</th>
@@ -901,6 +823,6 @@
   </div>
 
   <!-- Application Logic -->
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

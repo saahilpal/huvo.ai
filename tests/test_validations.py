@@ -1,7 +1,8 @@
 """Comprehensive test suite for strict input validations & edge-case guards (Rules 1 - 8)."""
 
-from app import app, store
 from fastapi.testclient import TestClient
+
+from app import app, store
 
 client = TestClient(app)
 

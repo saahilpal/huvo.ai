@@ -2,9 +2,11 @@
 
 import io
 from pathlib import Path
+
 from fastapi.testclient import TestClient
-from app import app, store
 from pypdf import PdfWriter
+
+from app import app, store
 
 client = TestClient(app)
 
@@ -59,10 +61,10 @@ def test_download_sample_files():
 # 3. Valid Upload of Sample Revised Cost Sheet (.csv)
 def test_upload_valid_csv():
     csv_bytes = (
-        "Category,Item,Basis,Rate_INR,Remarks\n"
-        "BSP,Base Sale Price,Per Sq Ft Super,8800,Q1 revised rate\n"
-        "PARKING,Covered Car Parking,Fixed,400000,Basement bay"
-    ).encode("utf-8")
+        b"Category,Item,Basis,Rate_INR,Remarks\n"
+        b"BSP,Base Sale Price,Per Sq Ft Super,8800,Q1 revised rate\n"
+        b"PARKING,Covered Car Parking,Fixed,400000,Basement bay"
+    )
 
     resp = client.post(
         "/api/v1/projects/PRJ-GGM-79/upload?filename=sample_cost_sheet.csv",

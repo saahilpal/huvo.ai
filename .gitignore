@@ -1,15 +1,37 @@
+# Python
 __pycache__/
 *.pyc
-.env
-.env.example
 .venv/
 env/
+
+# Testing and tooling caches
+.coverage
+coverage.xml
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend
 node_modules/
-.DS_Store
+
+# Deployment
 .vercel/
-*.db-shm
+**/.vercel/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!simulator/.env.example
+
+# Databases, logs, and local artifacts
+*.db
 *.db-wal
-data/cache/
-.vercel
+*.db-shm
+logs/
 screenshots/
-.env*
+data/cache/
+
+# OS
+.DS_Store

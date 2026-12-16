@@ -1,9 +1,9 @@
 """Tests for Indian phonetic currency speech formatter."""
 
 from backend.phonetic_currency import (
-    format_indian_currency_commas,
     format_indian_crore_decimal,
-    format_indian_currency_phonetic
+    format_indian_currency_commas,
+    format_indian_currency_phonetic,
 )
 
 

@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pytest
+
 from backend.financial_math import (
     calculate_carpet_efficiency,
     calculate_loading_percentage,

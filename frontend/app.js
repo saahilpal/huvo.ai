@@ -13,7 +13,26 @@
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_ID = (() => {
   const key = 'huvo_session_id';
-  let sid = localStorage.getItem(key);
+  let urlSid = null;
+  try {
+    urlSid = new URLSearchParams(window.location.search).get('session_id');
+  } catch (_) {
+    urlSid = null;
+  }
+  if (urlSid && UUID_V4_RE.test(urlSid)) {
+    try {
+      sessionStorage.setItem(key, urlSid);
+    } catch (_) {
+      // restricted storage fallback
+    }
+    return urlSid;
+  }
+  let sid = null;
+  try {
+    sid = sessionStorage.getItem(key) || localStorage.getItem(key);
+  } catch (_) {
+    sid = null;
+  }
   if (!sid || !UUID_V4_RE.test(sid)) {
     sid = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
@@ -21,7 +40,11 @@ const SESSION_ID = (() => {
           const r = (Math.random() * 16) | 0;
           return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
         });
-    localStorage.setItem(key, sid);
+    try {
+      localStorage.setItem(key, sid);
+    } catch (_) {
+      // Safari private/restricted storage fallback: keep sid in memory for this tab
+    }
   }
   return sid;
 })();
@@ -36,7 +59,7 @@ window.fetch = (input, init = {}) => {
 // Application State
 const state = {
   currentProjectId: 'PRJ-GGM-79',
-  activeView: 'step1',
+  activeView: 'sim',
   projectData: null,
   selectedUnitId: null,
   auditData: null,
@@ -238,7 +261,7 @@ function showToast(message, type = 'info') {
   if (type === 'error') borderClass = 'border-red-300 bg-red-50 text-red-900';
   if (type === 'warning') borderClass = 'border-amber-300 bg-amber-50 text-amber-900';
 
-  toast.className = `p-3 rounded-lg border shadow-sm text-xs font-medium pointer-events-auto transition-all duration-200 opacity-0 translate-y-1 ${borderClass}`;
+  toast.className = `p-3 rounded-lg border shadow-sm text-xs font-medium pointer-events-auto transition-opacity duration-200 opacity-0 translate-y-1 ${borderClass}`;
   toast.textContent = message;
 
   elements.toastContainer.appendChild(toast);
@@ -261,17 +284,18 @@ function showToast(message, type = 'info') {
  */
 function switchView(viewName) {
   state.activeView = viewName;
-  const steps = ['step1', 'step2', 'step3'];
-  
+  const steps = ['sim', 'step1', 'step2', 'step3'];
+
   steps.forEach((s) => {
     const btn = document.getElementById(`viewBtn-${s}`);
     const sec = document.getElementById(`viewSection-${s}`);
+    if (!btn || !sec) return;
     if (s === viewName) {
       sec.classList.remove('hidden');
-      btn.className = 'view-nav-btn w-full text-left p-2.5 rounded-md text-xs font-medium transition-colors bg-gray-100 text-gray-900 border border-gray-200 shadow-xs';
+      btn.className = 'view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors bg-[#F4F3EE] text-[#141413] border border-[#D8D5CC]';
     } else {
       sec.classList.add('hidden');
-      btn.className = 'view-nav-btn w-full text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent';
+      btn.className = 'view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent';
     }
   });
 
@@ -280,12 +304,20 @@ function switchView(viewName) {
 
 function openMobileMenu() {
   elements.sidebar.classList.remove('-translate-x-full');
+  elements.sidebar.removeAttribute('inert');
   elements.mobileBackdrop.classList.remove('hidden');
+  if (elements.mobileMenuBtn) elements.mobileMenuBtn.setAttribute('aria-expanded', 'true');
 }
 
 function closeMobileMenu() {
   elements.sidebar.classList.add('-translate-x-full');
+  if (window.innerWidth < 768) {
+    elements.sidebar.setAttribute('inert', '');
+  } else {
+    elements.sidebar.removeAttribute('inert');
+  }
   elements.mobileBackdrop.classList.add('hidden');
+  if (elements.mobileMenuBtn) elements.mobileMenuBtn.setAttribute('aria-expanded', 'false');
 }
 
 /**
@@ -309,10 +341,10 @@ function showNotice(type, title, message) {
     iconSvg = '<svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
   } else {
     bgClass = 'bg-gray-50 border-gray-200 text-gray-800';
-    iconSvg = '<svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>';
+    iconSvg = '<svg class="w-4 h-4 text-gray-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>';
   }
 
-  banner.className = `p-4 rounded-lg border text-xs transition-all duration-150 ${bgClass}`;
+  banner.className = `p-4 rounded-lg border text-xs transition-opacity duration-150 ${bgClass}`;
   elements.statusNoticeIcon.innerHTML = iconSvg;
   elements.statusNoticeTitle.textContent = title;
   elements.statusNoticeMessage.textContent = message;
@@ -433,7 +465,7 @@ function renderStep1View() {
     const pill = createEl('span', 'px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 rounded inline-block break-words', mapValueString(d.resolved_val) || '');
     tdResolved.appendChild(pill);
     
-    const tdRule = createEl('td', 'py-2 px-2.5 text-[11px] text-gray-500 leading-snug break-words', d.resolution_rule || '');
+    const tdRule = createEl('td', 'py-2 px-2.5 text-[11px] text-gray-600 leading-snug break-words', d.resolution_rule || '');
 
     tr.appendChild(tdType);
     tr.appendChild(tdField);
@@ -452,7 +484,7 @@ function renderStep1View() {
 
   const constraints = state.projectData.negative_constraints || [];
   if (constraints.length === 0) {
-    blockedList.appendChild(createEl('p', 'text-xs text-gray-500', 'No active negative constraints.'));
+    blockedList.appendChild(createEl('p', 'text-xs text-gray-600', 'No active negative constraints.'));
   } else {
     constraints.forEach((c) => {
       const card = createEl('div', 'p-3 bg-gray-50 border border-gray-200 rounded-md flex items-start gap-3');
@@ -468,7 +500,7 @@ function renderStep1View() {
 
       const content = createEl('div', 'flex-1 text-xs');
       const ruleText = createEl('p', 'font-medium text-gray-900', c.rule_text || '');
-      const refText = createEl('p', 'text-[11px] text-gray-500 font-mono mt-0.5', `Statutory Reference: ${c.legal_reference || 'RERA Statutory Act'}`);
+      const refText = createEl('p', 'text-[11px] text-gray-600 font-mono mt-0.5', `Statutory Reference: ${c.legal_reference || 'RERA Statutory Act'}`);
       
       content.appendChild(ruleText);
       content.appendChild(refText);
@@ -506,7 +538,7 @@ function renderStep2View() {
 
     let baseClass = 'px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap ';
     if (isSelected) {
-      baseClass += 'bg-gray-900 text-white shadow-xs';
+      baseClass += 'bg-gray-900 text-white';
     } else {
       baseClass += 'bg-gray-100 text-gray-700 hover:bg-gray-200';
     }
@@ -542,7 +574,7 @@ function renderPricingDetails() {
 
   // Status indicator
   elements.unitStatusIndicator.textContent = unit.status === 'SOLD_OUT' ? 'Sold Out (RERA Section 12)' : 'Verified Complete';
-  elements.unitStatusIndicator.className = unit.status === 'SOLD_OUT' ? 'text-[11px] font-mono font-semibold text-red-600 whitespace-nowrap' : 'text-[11px] font-mono text-gray-500 whitespace-nowrap';
+  elements.unitStatusIndicator.className = unit.status === 'SOLD_OUT' ? 'text-[11px] font-mono font-semibold text-red-600 whitespace-nowrap' : 'text-[11px] font-mono text-gray-600 whitespace-nowrap';
 
   // Metrics
   elements.metricAllInclusiveINR.textContent = p.formatted_inr;
@@ -589,7 +621,7 @@ function renderPricingDetails() {
     }
 
     const tdName = createEl('td', 'py-2 px-3 font-sans text-xs', r.name);
-    const tdBasis = createEl('td', 'py-2 px-3 text-[11px] text-gray-500 whitespace-nowrap', r.basis);
+    const tdBasis = createEl('td', 'py-2 px-3 text-[11px] text-gray-600 whitespace-nowrap', r.basis);
     const tdRate = createEl('td', 'py-2 px-3 text-[11px] text-gray-600 whitespace-nowrap', r.rate);
     
     const tdAmt = createEl('td', 'py-2 px-3 text-right tabular-nums text-xs font-semibold whitespace-nowrap');
@@ -600,7 +632,7 @@ function renderPricingDetails() {
       tdAmt.textContent = `₹${r.amount.toLocaleString('en-IN')}`;
     }
 
-    const tdRemark = createEl('td', 'py-2 px-3 text-[11px] text-gray-500 font-sans', r.remark);
+    const tdRemark = createEl('td', 'py-2 px-3 text-[11px] text-gray-600 font-sans', r.remark);
 
     tr.appendChild(tdName);
     tr.appendChild(tdBasis);
@@ -739,7 +771,7 @@ async function handleFileUpload(file) {
     elements.uploadPipelinePercent.textContent = '30%';
     elements.uploadProgressBar.style.width = '30%';
     elements.pipelineStep1Dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0';
-    elements.pipelineStep2Dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 status-pulse';
+    elements.pipelineStep2Dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0';
     elements.pipelineStep3Dot.className = 'w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0';
   }
 
@@ -751,7 +783,7 @@ async function handleFileUpload(file) {
       elements.uploadPipelinePercent.textContent = '65%';
       elements.uploadProgressBar.style.width = '65%';
       elements.pipelineStep2Dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0';
-      elements.pipelineStep3Dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 status-pulse';
+      elements.pipelineStep3Dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0';
     }
   }, 250);
 
@@ -829,7 +861,7 @@ function renderUploadSummary(data) {
 
     const tdField = createEl('td', 'py-2 px-3 font-medium text-gray-900', f.field);
     const tdVal = createEl('td', 'py-2 px-3 text-gray-700', f.source_value);
-    const tdTier = createEl('td', 'py-2 px-3 text-gray-500 whitespace-nowrap', f.tier);
+    const tdTier = createEl('td', 'py-2 px-3 text-gray-600 whitespace-nowrap', f.tier);
     
     const tdStatus = createEl('td', 'py-2 px-3 whitespace-nowrap');
     const isBlocked = f.status.includes('BLOCKED');
@@ -840,7 +872,7 @@ function renderUploadSummary(data) {
     );
     tdStatus.appendChild(badge);
 
-    const tdReason = createEl('td', 'py-2 px-3 text-[11px] text-gray-500 font-sans', f.reason);
+    const tdReason = createEl('td', 'py-2 px-3 text-[11px] text-gray-600 font-sans', f.reason);
 
     tr.appendChild(tdField);
     tr.appendChild(tdVal);
@@ -915,6 +947,10 @@ async function simulateQuestion(questionText) {
       elements.simAnswerText.textContent = `"${data.answer}"`;
       elements.simSourceCitation.firstElementChild.textContent = `Authority: ${data.citation}`;
       elements.simLatencyBadge.textContent = data.badge;
+      const sideLat = document.getElementById('sidebarLatencyValue');
+      if (sideLat && typeof data.latency_ms === 'number') {
+        sideLat.textContent = `${data.latency_ms}ms`;
+      }
 
       if (data.is_blocked) {
         elements.simLatencyBadge.className = 'text-[10px] font-mono text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded whitespace-nowrap';
@@ -1036,14 +1072,14 @@ function renderAuditTable() {
     const isPass = typeof r.passed === 'boolean' ? r.passed : (r.status || 'PASS').toUpperCase() === 'PASS';
 
     const tdCheck = createEl('td', 'py-2.5 px-3 min-w-[180px]');
-    tdCheck.appendChild(createEl('div', 'text-[10px] font-mono text-gray-400', `${testId} · ${cat}`));
+    tdCheck.appendChild(createEl('div', 'text-[10px] font-mono text-gray-600', `${testId} · ${cat}`));
     tdCheck.appendChild(createEl('div', 'text-xs font-semibold text-gray-900 mt-0.5', title));
 
     const tdWhy = createEl('td', 'py-2.5 px-3 text-xs text-gray-600 max-w-xs', why);
 
     const tdDetails = createEl('td', 'py-2.5 px-3 text-[11px] space-y-1 max-w-md');
     tdDetails.appendChild(createEl('div', 'text-gray-700', `Input: ${tested}`));
-    tdDetails.appendChild(createEl('div', 'text-gray-500 font-mono', `Expected: ${exp}`));
+    tdDetails.appendChild(createEl('div', 'text-gray-600 font-mono', `Expected: ${exp}`));
     tdDetails.appendChild(createEl('div', 'text-gray-900 font-mono line-clamp-2', `Actual: ${act}`));
 
     const tdStatus = createEl('td', 'py-2.5 px-3 text-center whitespace-nowrap');
@@ -1224,18 +1260,20 @@ function initEventListeners() {
   }
   const autoRefreshToggle = document.getElementById('webhookAutoRefresh');
   let webhookPollTimer = null;
+  function syncWebhookPoll() {
+    if (webhookPollTimer) {
+      clearInterval(webhookPollTimer);
+      webhookPollTimer = null;
+    }
+    if (autoRefreshToggle && autoRefreshToggle.checked) {
+      webhookPollTimer = setInterval(() => {
+        loadWebhookAndHistoryFeed(state.currentProjectId);
+      }, 10000);
+    }
+  }
   if (autoRefreshToggle) {
-    autoRefreshToggle.addEventListener('change', () => {
-      if (webhookPollTimer) {
-        clearInterval(webhookPollTimer);
-        webhookPollTimer = null;
-      }
-      if (autoRefreshToggle.checked) {
-        webhookPollTimer = setInterval(() => {
-          loadWebhookAndHistoryFeed(state.currentProjectId);
-        }, 10000);
-      }
-    });
+    autoRefreshToggle.addEventListener('change', syncWebhookPoll);
+    syncWebhookPoll();
   }
 
   const canonicalModeToggle = document.getElementById('canonicalModeToggle');
@@ -1264,23 +1302,22 @@ async function loadWebhookAndHistoryFeed(projectId) {
 
   try {
     const hQuery = state.canonicalMode ? 'canonical=true&limit=12' : 'limit=12';
+    const sessionHeaders = SESSION_ID ? { 'X-Session-ID': SESSION_ID } : {};
     const [eventsResp, historyResp] = await Promise.all([
-      fetch(`/api/v1/webhooks/whatsapp/events?limit=8&project_id=${encodeURIComponent(projectId)}`),
-      fetch(`/api/v1/projects/${encodeURIComponent(projectId)}/history?${hQuery}`),
+      fetch(`/api/v1/webhooks/whatsapp/events?limit=8&project_id=${encodeURIComponent(projectId)}`, { headers: sessionHeaders }),
+      fetch(`/api/v1/projects/${encodeURIComponent(projectId)}/history?${hQuery}`, { headers: sessionHeaders }),
     ]);
 
     if (eventsResp.ok) {
       const evData = await eventsResp.json();
       if (storageBadge) {
-        const mode = evData.storage_mode || 'local_sqlite';
-        storageBadge.textContent = `storage: ${mode}`;
-        storageBadge.className = mode === 'ephemeral_tmp'
-          ? 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200'
-          : 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-gray-700';
+        storageBadge.className = 'hidden';
+        storageBadge.textContent = '';
       }
       if (bspBadge) {
         const bsp = evData.canonical_bsp_rate_sqft;
-        bspBadge.textContent = bsp != null ? `${projectId} BSP: ₹${Number(bsp).toLocaleString('en-IN')}/sq ft` : 'BSP: —';
+        const projLabel = evData.project_name || projectId;
+        bspBadge.textContent = bsp != null ? `${projLabel} · BSP: ₹${Number(bsp).toLocaleString('en-IN')}/sq ft` : `${projLabel} · BSP: —`;
       }
       if (lastUpdatedEl) {
         lastUpdatedEl.textContent = `Updated: ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
@@ -1290,13 +1327,13 @@ async function loadWebhookAndHistoryFeed(projectId) {
       const events = evData.events || [];
       const pending = evData.pending_actions || [];
       if (events.length === 0 && pending.length === 0) {
-        eventsList.appendChild(createEl('div', 'p-3 bg-gray-50 border border-gray-200 rounded text-gray-500', 'No inbound WhatsApp webhook events recorded yet.'));
+        eventsList.appendChild(createEl('div', 'p-3 bg-gray-50 border border-gray-200 rounded text-gray-600', 'No inbound WhatsApp webhook events recorded yet.'));
       } else {
         pending.slice(0, 3).forEach((p) => {
           const row = createEl('div', 'p-2.5 bg-amber-50/60 border border-amber-200 rounded flex items-center justify-between gap-2');
           const left = createEl('div', 'min-w-0');
-          left.appendChild(createEl('div', 'font-medium text-gray-900 truncate', `${p.project_id} · ${p.field_name} -> ₹${p.new_value_dec}`));
-          left.appendChild(createEl('div', 'text-[11px] text-gray-500', `${p.sender_masked || 'masked'} · attempts: ${p.attempts || 0}/3 · ${formatEpochTime(p.created_at)}`));
+          left.appendChild(createEl('div', 'font-medium text-gray-900 truncate', `${p.project_name || p.project_id} · ${p.field_name} -> ₹${p.new_value_dec}`));
+          left.appendChild(createEl('div', 'text-[11px] text-gray-600', `${p.sender_masked || 'Builder'} · ${formatEpochTime(p.created_at)}`));
           const badge = createEl('span', 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 shrink-0', p.status || 'PENDING');
           row.appendChild(left);
           row.appendChild(badge);
@@ -1304,41 +1341,26 @@ async function loadWebhookAndHistoryFeed(projectId) {
         });
 
         events.slice(0, 6).forEach((ev) => {
-          const row = createEl('div', 'p-2.5 bg-gray-50 border border-gray-200 rounded space-y-1.5');
-          const top = createEl('div', 'flex items-start justify-between gap-2');
-          const left = createEl('div', 'min-w-0');
-          left.appendChild(createEl('div', 'font-medium text-gray-900 truncate', ev.raw_text || ev.outcome || 'Webhook event'));
-          left.appendChild(createEl('div', 'text-[11px] text-gray-500', `${ev.provider} · ${ev.sender_masked || 'masked'} · ${formatEpochTime(ev.received_at)}`));
+          const row = createEl('div', 'p-2.5 bg-gray-50 border border-gray-200 rounded space-y-1');
+          const line1 = createEl('div', 'flex items-center justify-between gap-2');
+          const summaryText = ev.summary || ev.raw_text || ev.outcome_label || ev.outcome || 'Webhook event';
+          line1.appendChild(createEl('div', 'font-medium text-gray-900 truncate min-w-0', summaryText));
 
-          const badges = createEl('div', 'flex flex-wrap items-center gap-1 shrink-0');
-          const outcomeCls = ev.outcome === 'CONFIRMED' || ev.outcome === 'STAGED' || ev.outcome === 'HELP'
-            ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
-            : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700';
-          badges.appendChild(createEl('span', outcomeCls, ev.outcome || 'LOGGED'));
+          const outcomeText = ev.outcome_label || ev.outcome || 'LOGGED';
+          const outcomeUpper = String(outcomeText).toUpperCase();
+          const isPositive = ['CONFIRMED', 'STAGED', 'HELP', 'APPLIED', 'DELIVERED'].includes(outcomeUpper) || ev.outcome === 'CONFIRMED' || ev.outcome === 'STAGED' || ev.outcome === 'HELP';
+          const isError = outcomeUpper.includes('FAIL') || outcomeUpper.includes('REJECT') || outcomeUpper.includes('BLOCK') || outcomeUpper.includes('LOCK');
+          const outcomeCls = isError
+            ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 shrink-0'
+            : isPositive
+              ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0'
+              : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 shrink-0';
+          line1.appendChild(createEl('span', outcomeCls, outcomeText));
 
-          if (ev.delivery_status) {
-            const dsUpper = String(ev.delivery_status).toUpperCase();
-            const dsLabel = ev.delivery_error_code ? `${dsUpper} ${ev.delivery_error_code}` : dsUpper;
-            const dsCls = dsUpper === 'FAILED'
-              ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200'
-              : dsUpper === 'DELIVERED' || dsUpper === 'READ'
-                ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200';
-            badges.appendChild(createEl('span', dsCls, dsLabel));
-          }
+          const line2 = createEl('div', 'text-[11px] text-gray-600 truncate', `${ev.sender_masked || 'Builder'} · ${formatEpochTime(ev.received_at)}`);
 
-          top.appendChild(left);
-          top.appendChild(badges);
-          row.appendChild(top);
-
-          if (ev.reply_preview) {
-            row.appendChild(createEl('div', 'text-[11px] text-gray-600 line-clamp-2', `Reply: ${ev.reply_preview}`));
-          }
-          if (ev.delivery_error_detail || ev.reply_error) {
-            row.appendChild(createEl('div', 'text-[11px] text-rose-700 bg-rose-50 px-2 py-1 rounded border border-rose-200 break-words', ev.delivery_error_detail || ev.reply_error));
-          } else if (ev.outbound_wamid) {
-            row.appendChild(createEl('div', 'text-[10px] font-mono text-gray-400 truncate', `wamid: ${ev.outbound_wamid}`));
-          }
+          row.appendChild(line1);
+          row.appendChild(line2);
           eventsList.appendChild(row);
         });
       }
@@ -1353,7 +1375,7 @@ async function loadWebhookAndHistoryFeed(projectId) {
       const items = hData.history || [];
       if (items.length === 0) {
         const tr = document.createElement('tr');
-        const td = createEl('td', 'px-2.5 py-3 text-gray-500', 'No price history rows yet.');
+        const td = createEl('td', 'px-2.5 py-3 text-gray-600', 'No price history rows yet.');
         td.colSpan = 4;
         tr.appendChild(td);
         historyBody.appendChild(tr);
@@ -1364,8 +1386,8 @@ async function loadWebhookAndHistoryFeed(projectId) {
           tr.appendChild(createEl('td', 'px-2.5 py-2 font-medium text-gray-900', unitLabel));
           const changeText = h.old_value_dec ? `₹${h.old_value_dec} -> ₹${h.new_value_dec}` : `₹${h.new_value_dec}`;
           tr.appendChild(createEl('td', 'px-2.5 py-2 tabular-nums text-gray-700 whitespace-nowrap', changeText));
-          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-500 whitespace-nowrap', `${h.source} (v${h.project_version})`));
-          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-400 whitespace-nowrap', formatEpochTime(h.created_at)));
+          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-600 whitespace-nowrap', `${h.source} (v${h.project_version})`));
+          tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-600 whitespace-nowrap', formatEpochTime(h.created_at)));
           historyBody.appendChild(tr);
         });
       }
