@@ -5,7 +5,7 @@ description = "Deterministic real-estate ground-truth and RERA-guard engine"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi==0.165.0",
-  "uvicorn==0.54.0",
+  "uvicorn==0.56.0",
   "pydantic==2.14.4",
   "httpx==0.28.1",
   "pypdf==7.1.1",
