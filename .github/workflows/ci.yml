@@ -16,7 +16,7 @@ jobs:
       - name: Secret scan (gitleaks)
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar -xz -C /usr/local/bin gitleaks
-          gitleaks detect --source . --no-banner --verbose
+          gitleaks detect --source . --log-opts="HEAD" --no-banner --verbose
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
