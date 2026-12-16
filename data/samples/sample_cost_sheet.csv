@@ -1,0 +1,8 @@
+Category,Item,Basis,Rate_INR,Remarks
+BSP,Base Sale Price (Revised),Per Sq Ft Super,8800,Q1 promotional base sale price
+EDC_IDC,External & Internal Development Charges,Per Sq Ft Super,450,Haryana statutory government charges
+CLUB,Clubhouse Membership Registration,Fixed,250000,Mandatory club amenity charge
+PARKING,Reserved Covered Car Parking,Fixed,400000,Single covered basement bay
+IFMS,Interest Free Maintenance Security,Per Sq Ft Super,100,Refundable RWA deposit
+GST,Goods & Services Tax,Percentage,5,Applicable residential GST
+STAMP_DUTY,Stamp Duty & Registration,Percentage,7,Haryana state statutory stamp duty

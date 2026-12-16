@@ -1,0 +1,17 @@
+{
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "type": "service",
+        "service": "huvo-factual-accuracy-engine"
+      }
+    }
+  ],
+  "services": {
+    "huvo-factual-accuracy-engine": {
+      "root": ".",
+      "entrypoint": "api/index.py"
+    }
+  }
+}
