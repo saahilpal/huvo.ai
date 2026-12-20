@@ -70,7 +70,7 @@
       margin: 0 auto;
       padding: 16px;
       display: grid;
-      grid-template-columns: 380px 1fr;
+      grid-template-columns: 430px 1fr;
       gap: 16px;
     }
     @media (max-width: 900px) {
@@ -155,6 +155,7 @@
 <body>
   <header class="topbar">
     <div style="display:flex;align-items:center;gap:12px;">
+      <a href="/" class="pill" style="text-decoration:none;color:var(--text);">← Fact Engine</a>
       <span class="brand">PreDial Gate</span>
       <span id="entityLabel" class="pill">Entity: Apex Realty Pvt Ltd (ENT-APEX)</span>
     </div>
@@ -196,6 +197,7 @@
             <label for="callTypeSelect">Call Type</label>
             <select id="callTypeSelect">
               <option value="SERVICE">SERVICE</option>
+              <option value="TRANSACTIONAL">TRANSACTIONAL</option>
               <option value="PROMO">PROMO</option>
             </select>
           </div>

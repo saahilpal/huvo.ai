@@ -689,7 +689,7 @@ function renderPricingDetails() {
 /**
  * Handle Live Price & Inventory Update Input Validation
  */
-function handleInputValidation() {
+function handleInputValidation(opts = {}) {
   const text = elements.updateInput.value;
   const len = text.length;
   elements.charCounter.textContent = `${len} / 2000`;
@@ -700,7 +700,7 @@ function handleInputValidation() {
   elements.applyUpdateBtn.disabled = isEmpty || state.isApplyingUpdate;
 
   if (isEmpty) {
-    elements.updateValidationInline.textContent = 'Enter a price or inventory update before applying.';
+    elements.updateValidationInline.textContent = opts.silentEmpty ? '' : 'Enter a price or inventory update before applying.';
   } else if (len > 2000) {
     elements.updateValidationInline.textContent = 'Update text exceeds maximum 2,000 characters.';
   } else {
@@ -953,15 +953,15 @@ async function resetProjectFixtures() {
   const inlineRera = document.getElementById('inlineReraBlockBanner');
   if (inlineRera) inlineRera.classList.add('hidden');
   elements.updateInput.value = '';
-  handleInputValidation();
+  handleInputValidation({ silentEmpty: true });
   try {
     const q = state.canonicalMode ? '?canonical=true' : '';
     const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/reset${q}`, { method: 'POST' });
     const data = await resp.json();
     if (data.status === 'success') {
       state.projectData = data.project;
-      elements.updateInput.value = state.projectData.whatsapp_broadcast_text || '';
-      handleInputValidation();
+      elements.updateInput.value = '';
+      handleInputValidation({ silentEmpty: true });
       elements.updateTimestampText.textContent = 'Last Applied: None';
       updateExtractorPill('regex_fallback', null);
       elements.uploadSummaryCard.classList.add('hidden');
@@ -1477,7 +1477,10 @@ async function loadWebhookAndHistoryFeed(projectId) {
     if (historyResp.ok) {
       const hData = await historyResp.json();
       historyBody.innerHTML = '';
-      const items = hData.history || [];
+      const items = (hData.history || []).slice().sort((a, b) => {
+        const vd = Number(b.project_version || 0) - Number(a.project_version || 0);
+        return vd !== 0 ? vd : Number(b.created_at || 0) - Number(a.created_at || 0);
+      });
       if (items.length === 0) {
         const tr = document.createElement('tr');
         const td = createEl('td', 'px-2.5 py-3 text-gray-600', 'No price history rows yet.');

@@ -375,9 +375,9 @@ def evaluate_in_tx(
         enq_dt_utc, enq_err = parse_timestamp_utc(enq_raw, call_dt_utc)
         if enq_err or enq_dt_utc is None:
             return finalize(
-                "ROUTE_TO_WHATSAPP",
-                "MISSING_PROOF",
-                "Invalid enquiry_at timestamp.",
+                "BLOCK",
+                "INVALID_INPUT",
+                "Invalid or future (>5m) enquiry_at timestamp.",
                 phone_hmac=p_hmac,
                 phone_masked=p_mask,
                 jurisdiction=jurisdiction,

@@ -437,11 +437,15 @@ def _parse_free_text_update(text: str) -> tuple[str | None, Decimal | None, str 
 
     if not val.is_finite() or val < fmeta["min_val"] or val > fmeta["max_val"]:
         if field_id == "field:bsp":
-            return None, None, f"Rate ₹{val}/sq ft is outside valid bounds (₹1,000 to ₹1,00,000/sq ft)."
+            return (
+                None,
+                None,
+                f"Rate {format_indian_currency_commas(val)}/sq ft is outside valid bounds (₹1,000 to ₹2,00,000/sq ft).",
+            )
         return (
             None,
             None,
-            f"{fmeta['label']} ₹{val} is outside valid bounds (₹{int(fmeta['min_val']):,} to ₹{int(fmeta['max_val']):,}).",
+            f"{fmeta['label']} {format_indian_currency_commas(val)} is outside valid bounds ({format_indian_currency_commas(fmeta['min_val'])} to {format_indian_currency_commas(fmeta['max_val'])}).",
         )
     if val != val.to_integral_value():
         return None, None, f"{fmeta['label']} must be a whole rupee amount (no fractional paise)."
@@ -636,7 +640,7 @@ def _parse_wizard_numeric(text: str, field_meta: dict[str, Any]) -> tuple[Decima
     if not val.is_finite() or val < field_meta["min_val"] or val > field_meta["max_val"]:
         return (
             None,
-            f"{field_meta['label']} ₹{val} is outside valid bounds (₹{int(field_meta['min_val']):,} to ₹{int(field_meta['max_val']):,}).",
+            f"{field_meta['label']} {format_indian_currency_commas(val)} is outside valid bounds ({format_indian_currency_commas(field_meta['min_val'])} to {format_indian_currency_commas(field_meta['max_val'])}).",
         )
     if val != val.to_integral_value():
         return None, f"{field_meta['label']} must be a whole rupee amount (no fractional paise)."

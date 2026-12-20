@@ -305,4 +305,8 @@ def export_campaign(campaign_id: str, format: str = Query("json")):
             headers={"Content-Disposition": f'attachment; filename="{campaign_id}_decisions.csv"'},
         )
 
-    return {"status": "success", "campaign": camp, "decisions": rows}
+    return JSONResponse(
+        status_code=200,
+        content={"status": "success", "campaign": camp, "decisions": rows},
+        headers={"Content-Disposition": f'attachment; filename="{campaign_id}_dispute.json"'},
+    )

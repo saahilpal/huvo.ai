@@ -56,6 +56,13 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
 
         const tdRule = document.createElement('td');
         tdRule.appendChild(makePill(r.decision, r.rule_code));
+        if (r.decision === 'ALLOW' && r.dpdp_notice_required) {
+          const dpdp = document.createElement('span');
+          dpdp.className = 'pill';
+          dpdp.style.marginLeft = '4px';
+          dpdp.textContent = 'DPDP Notice';
+          tdRule.appendChild(dpdp);
+        }
 
         const tdReason = document.createElement('td');
         tdReason.textContent = r.reason || '';
@@ -102,11 +109,17 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       refreshLive();
     });
 
+    let lastDryRunResults = null;
     document.getElementById('tabCsvBtn').addEventListener('click', () => {
       document.getElementById('tabCsvBtn').classList.add('active');
       document.getElementById('tabSingleBtn').classList.remove('active');
       document.getElementById('panelCsv').classList.remove('hidden');
       document.getElementById('panelSingle').classList.add('hidden');
+      if (lastDryRunResults) {
+        renderDecisions(lastDryRunResults, 'CSV Dry-Run Preview (Not Saved)');
+      } else {
+        renderDecisions([], 'CSV Dry-Run Preview (Load or Paste CSV)');
+      }
     });
 
     document.getElementById('evaluateBtn').addEventListener('click', async () => {
@@ -167,8 +180,9 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
         body: JSON.stringify({ csv_text: csvText, campaign_id: CAMPAIGN_ID }),
       });
       const data = await resp.json();
-      st.textContent = `Dry-run complete (${data.results.length} rows; DB unchanged).`;
-      renderDecisions(data.results || [], 'CSV Dry-Run Preview (Not Saved)');
+      lastDryRunResults = data.results || [];
+      st.textContent = `Dry-run complete (${lastDryRunResults.length} rows; DB unchanged).`;
+      renderDecisions(lastDryRunResults, 'CSV Dry-Run Preview (Not Saved)');
     });
 
     async function sendCallback(status) {
@@ -230,6 +244,9 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
     document.getElementById('resetDemoBtn').addEventListener('click', async () => {
       await fetch('/api/v1/demo/reset', { method: 'POST' });
       complaintSeq = 1;
+      lastDryRunResults = null;
+      document.getElementById('phoneInput').value = '+919876543210';
+      document.getElementById('proofRefInput').value = '99acres-lead-101';
       document.getElementById('complaintPhoneInput').value = '+919811110001';
       document.getElementById('callbackReceiptInput').value = '';
       document.getElementById('singleStatus').textContent = '';
@@ -240,11 +257,19 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       await refreshLive();
     });
 
+    function triggerDownload(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
     document.getElementById('exportCsvBtn').addEventListener('click', () => {
-      window.location.href = `/api/v1/campaigns/${CAMPAIGN_ID}/export?format=csv`;
+      triggerDownload(`/api/v1/campaigns/${CAMPAIGN_ID}/export?format=csv`, `${CAMPAIGN_ID}_decisions.csv`);
     });
     document.getElementById('exportJsonBtn').addEventListener('click', () => {
-      window.location.href = `/api/v1/campaigns/${CAMPAIGN_ID}/export?format=json`;
+      triggerDownload(`/api/v1/campaigns/${CAMPAIGN_ID}/export?format=json`, `${CAMPAIGN_ID}_dispute.json`);
     });
 
     initDefaults();

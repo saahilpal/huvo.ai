@@ -195,9 +195,7 @@ def test_reserve_burst_and_failed_release_and_placed_cap(client):
     assert r_burst.json()["rule_code"] == "FREQ_CAP_EXCEEDED"
 
     # FAILED callback releases reservation without counting toward 24h cap
-    cb_fail = client.post(
-        "/api/v1/dial/callback", json={"receipt_id": rcpt1, "status": "FAILED"}
-    )
+    cb_fail = client.post("/api/v1/dial/callback", json={"receipt_id": rcpt1, "status": "FAILED"})
     assert cb_fail.status_code == 200
 
     # Can reserve again & mark PLACED twice (cap=2)
@@ -282,18 +280,14 @@ def test_nri_ae_and_corrupted_e_plus_and_a2p_and_opt_out_hmac(client):
     assert sup.json()["rule_code"] == "GLOBAL_OPT_OUT"
 
 
-def test_csv_dry_run_bom_formula_sanitization_and_idempotency_and_503(
-    client, monkeypatch
-):
+def test_csv_dry_run_bom_formula_sanitization_and_idempotency_and_503(client, monkeypatch):
     day = _base_ist_day()
     csv_bom = (
         "\ufeffphone,call_time,consent_type,proof_ref,enquiry_at\n"
         f"9855000001,{day.strftime('%Y-%m-%dT11:30:00')},EXISTING_CUSTOMER,=CMD|calc,\n"
         f"9.19877E+11,{day.strftime('%Y-%m-%dT11:30:00')},ENQUIRY_7D,p1,\n"
     )
-    dry = client.post(
-        "/api/v1/gate/csv", json={"csv_text": csv_bom, "campaign_id": "CMP-GGM-01"}
-    )
+    dry = client.post("/api/v1/gate/csv", json={"csv_text": csv_bom, "campaign_id": "CMP-GGM-01"})
     assert dry.status_code == 200
     assert dry.json()["counts"]["ALLOW"] == 1
     assert dry.json()["counts"]["BLOCK"] == 1
@@ -314,12 +308,8 @@ def test_csv_dry_run_bom_formula_sanitization_and_idempotency_and_503(
         "consent_type": "EXISTING_CUSTOMER",
         "proof_ref": "p1",
     }
-    r1 = client.post(
-        "/api/v1/gate/evaluate", json=payload, headers={"Idempotency-Key": "idem-1"}
-    )
-    r2 = client.post(
-        "/api/v1/gate/evaluate", json=payload, headers={"Idempotency-Key": "idem-1"}
-    )
+    r1 = client.post("/api/v1/gate/evaluate", json=payload, headers={"Idempotency-Key": "idem-1"})
+    r2 = client.post("/api/v1/gate/evaluate", json=payload, headers={"Idempotency-Key": "idem-1"})
     assert r1.status_code == 200
     assert r2.status_code == 200
     assert r1.json()["receipt_id"] == r2.json()["receipt_id"]
@@ -333,7 +323,9 @@ def test_csv_dry_run_bom_formula_sanitization_and_idempotency_and_503(
 
     # Empty Idempotency-Key header must not trigger UNIQUE constraint 500
     e1 = client.post("/api/v1/gate/evaluate", json={**payload, "phone": "9855000004"}, headers={"Idempotency-Key": ""})
-    e2 = client.post("/api/v1/gate/evaluate", json={**payload, "phone": "9855000005"}, headers={"Idempotency-Key": "  "})
+    e2 = client.post(
+        "/api/v1/gate/evaluate", json={**payload, "phone": "9855000005"}, headers={"Idempotency-Key": "  "}
+    )
     assert e1.status_code == 200
     assert e2.status_code == 200
 
@@ -344,3 +336,58 @@ def test_csv_dry_run_bom_formula_sanitization_and_idempotency_and_503(
     monkeypatch.setattr(PreDialStore, "immediate_tx", raise_busy)
     r_busy = client.post("/api/v1/gate/evaluate", json=payload)
     assert r_busy.status_code == 503
+
+
+def test_predial_additional_edge_cases_and_json_attachment(client):
+    day = _base_ist_day()
+    stale_enq = day - timedelta(days=20)
+
+    # Stale >7d enquiry_at with EXISTING_CUSTOMER -> ALLOW
+    r_ext = client.post(
+        "/api/v1/gate/evaluate",
+        json={
+            "phone": "9866000001",
+            "call_time": _ist_iso(day),
+            "consent_type": "EXISTING_CUSTOMER",
+            "proof_ref": "crm-existing-1",
+            "enquiry_at": _ist_iso(stale_enq),
+        },
+    )
+    assert r_ext.status_code == 200
+    assert r_ext.json()["decision"] == "ALLOW"
+
+    # Fresh ENQUIRY_7D + empty proof_ref -> ROUTE_TO_WHATSAPP (MISSING_PROOF)
+    r_np = client.post(
+        "/api/v1/gate/evaluate",
+        json={
+            "phone": "9866000002",
+            "call_time": _ist_iso(day),
+            "consent_type": "ENQUIRY_7D",
+            "proof_ref": "",
+            "enquiry_at": _ist_iso(day - timedelta(hours=2)),
+        },
+    )
+    assert r_np.status_code == 200
+    assert r_np.json()["decision"] == "ROUTE_TO_WHATSAPP"
+    assert r_np.json()["rule_code"] == "MISSING_PROOF"
+
+    # Future enquiry_at (2027-01-01) -> BLOCK (INVALID_INPUT)
+    r_fut = client.post(
+        "/api/v1/gate/evaluate",
+        json={
+            "phone": "9866000003",
+            "call_time": _ist_iso(day),
+            "consent_type": "ENQUIRY_7D",
+            "proof_ref": "99acres-fut",
+            "enquiry_at": "2027-01-01T11:00:00+05:30",
+        },
+    )
+    assert r_fut.status_code == 200
+    assert r_fut.json()["decision"] == "BLOCK"
+    assert r_fut.json()["rule_code"] == "INVALID_INPUT"
+
+    # Export Dispute JSON has attachment Content-Disposition
+    exp_json = client.get("/api/v1/campaigns/CMP-GGM-01/export?format=json")
+    assert exp_json.status_code == 200
+    assert "attachment" in exp_json.headers.get("content-disposition", "")
+    assert "CMP-GGM-01_dispute.json" in exp_json.headers.get("content-disposition", "")
