@@ -681,7 +681,7 @@
       const data = await resp.json().catch(() => ({}));
       if (resp.ok && data.session_id) {
         setSessionId(data.session_id);
-        lastSyncedProjectId = activeProjectId;
+        lastSyncedProjectId = 'PRJ-GGM-79';
         const welcome = makeWelcomeEntry();
         chatsState[activeProjectId] = {
           messages: [welcome],

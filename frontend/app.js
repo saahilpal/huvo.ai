@@ -292,12 +292,13 @@ function switchView(viewName) {
     const btn = document.getElementById(`viewBtn-${s}`);
     const sec = document.getElementById(`viewSection-${s}`);
     if (!btn || !sec) return;
+    const layout = s === 'step3' ? 'flex items-center justify-between' : '';
     if (s === viewName) {
       sec.classList.remove('hidden');
-      btn.className = 'view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors bg-[#F4F3EE] text-[#141413] border border-[#D8D5CC]';
+      btn.className = `view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors ${layout} bg-[#F4F3EE] text-[#141413] border border-[#D8D5CC]`.trim();
     } else {
       sec.classList.add('hidden');
-      btn.className = 'view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent';
+      btn.className = `view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors ${layout} text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent`.trim();
     }
   });
 
