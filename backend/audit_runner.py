@@ -57,7 +57,7 @@ class AuditRunner:
             }
 
         units = project.get("units", [])
-        primary = next(
+        primary: dict[str, Any] = next(
             (u for u in units if "3bhk" in u.get("name", "").lower()),
             units[0] if units else {},
         )

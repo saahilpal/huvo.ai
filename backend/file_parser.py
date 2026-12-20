@@ -158,7 +158,9 @@ def parse_uploaded_file(
 
     # Project baseline context (no hardcoded Sector 79 values)
     units = (project_data or {}).get("units", [])
-    primary_unit = next((u for u in units if "3bhk" in u.get("name", "").lower()), units[0] if units else {})
+    primary_unit: dict[str, Any] = next(
+        (u for u in units if "3bhk" in u.get("name", "").lower()), units[0] if units else {}
+    )
     primary_carpet = float(primary_unit.get("carpet_area_sqft", 0.0))
     primary_pricing = primary_unit.get("pricing", {})
     prior_bsp = int((project_data or {}).get("active_bsp_rate_sqft", 0))
