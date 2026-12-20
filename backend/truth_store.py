@@ -365,7 +365,7 @@ class TruthStore:
         """Returns append-only price_history entries newest-first."""
         with self.get_connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM price_history WHERE project_id = ? ORDER BY created_at DESC LIMIT ?",
+                "SELECT * FROM price_history WHERE project_id = ? ORDER BY project_version DESC, created_at DESC LIMIT ?",
                 (project_id, limit),
             ).fetchall()
             return [dict(r) for r in rows]

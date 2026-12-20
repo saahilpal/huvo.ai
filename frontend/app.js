@@ -721,6 +721,7 @@ async function applyPriceUpdate() {
   elements.applyBtnText.textContent = 'Applying...';
   hideNotice();
 
+  let hadApiError = false;
   try {
     const q = state.canonicalMode ? '?canonical=true' : '';
     const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/recompile${q}`, {
@@ -732,6 +733,8 @@ async function applyPriceUpdate() {
     const data = await resp.json();
 
     if (!resp.ok) {
+      hadApiError = true;
+      elements.updateValidationInline.textContent = data.message || 'Update failed.';
       showNotice('error', `Error (${data.error_code || 'ERR_RECOMPILATION'})`, data.message || 'Update failed.');
       showToast(data.message || 'Update failed.', 'error');
       return;
@@ -795,7 +798,7 @@ async function applyPriceUpdate() {
     elements.applyUpdateBtn.disabled = false;
     elements.applyBtnSpinner.classList.add('hidden');
     elements.applyBtnText.textContent = 'Apply Update';
-    handleInputValidation();
+    if (!hadApiError) handleInputValidation();
   }
 }
 
@@ -949,6 +952,8 @@ async function resetProjectFixtures() {
   hideNotice();
   const inlineRera = document.getElementById('inlineReraBlockBanner');
   if (inlineRera) inlineRera.classList.add('hidden');
+  elements.updateInput.value = '';
+  handleInputValidation();
   try {
     const q = state.canonicalMode ? '?canonical=true' : '';
     const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/reset${q}`, { method: 'POST' });
@@ -1396,9 +1401,10 @@ async function loadWebhookAndHistoryFeed(projectId) {
 
   try {
     const hQuery = state.canonicalMode ? 'canonical=true&limit=12' : 'limit=12';
+    const eQuery = state.canonicalMode ? 'canonical=true&' : '';
     const sessionHeaders = SESSION_ID ? { 'X-Session-ID': SESSION_ID } : {};
     const [eventsResp, historyResp] = await Promise.all([
-      fetch(`/api/v1/webhooks/whatsapp/events?limit=8&project_id=${encodeURIComponent(projectId)}`, { headers: sessionHeaders }),
+      fetch(`/api/v1/webhooks/whatsapp/events?${eQuery}limit=8&project_id=${encodeURIComponent(projectId)}`, { headers: sessionHeaders }),
       fetch(`/api/v1/projects/${encodeURIComponent(projectId)}/history?${hQuery}`, { headers: sessionHeaders }),
     ]);
 
@@ -1409,7 +1415,12 @@ async function loadWebhookAndHistoryFeed(projectId) {
         storageBadge.textContent = '';
       }
       if (bspBadge) {
-        const bsp = evData.canonical_bsp_rate_sqft;
+        const sessionBsp = state.projectData && state.projectData.project_id === projectId
+          ? state.projectData.active_bsp_rate_sqft
+          : null;
+        const bsp = state.canonicalMode
+          ? evData.canonical_bsp_rate_sqft
+          : (sessionBsp != null ? sessionBsp : evData.canonical_bsp_rate_sqft);
         const projLabel = evData.project_name || projectId;
         bspBadge.textContent = bsp != null ? `${projLabel} · BSP: ₹${Number(bsp).toLocaleString('en-IN')}/sq ft` : `${projLabel} · BSP: —`;
       }

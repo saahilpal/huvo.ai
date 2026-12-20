@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PreDial Gate — Outbound Compliance Engine</title>
+  <style>
+    :root {
+      --bg: #f6f6f4;
+      --surface: #ffffff;
+      --surface-alt: #f0efe9;
+      --border: #dddbd2;
+      --text: #161615;
+      --muted: #5c5b56;
+      --green-bg: #ecfdf5;
+      --green-fg: #065f46;
+      --green-bd: #a7f3d0;
+      --amber-bg: #fffbeb;
+      --amber-fg: #92400e;
+      --amber-bd: #fde68a;
+      --red-bg: #fef2f2;
+      --red-fg: #991b1b;
+      --red-bd: #fecaca;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill.green { background: var(--green-bg); color: var(--green-fg); border-color: var(--green-bd); }
+    .pill.red { background: var(--red-bg); color: var(--red-fg); border-color: var(--red-bd); }
+    .pill.amber { background: var(--amber-bg); color: var(--amber-fg); border-color: var(--amber-bd); }
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .counters { grid-template-columns: 1fr; }
+      .grid2 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      min-width: 0;
+    }
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    button {
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--surface-alt); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid #161615;
+      outline-offset: 1px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--text); color: #fff; border-color: var(--text); }
+    button.primary:hover:not(:disabled) { background: #2c2c2a; }
+    .tabs button.active { background: var(--text); color: #fff; border-color: var(--text); }
+    label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    input, select, textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: var(--sans);
+      background: #fafaf8;
+      color: var(--text);
+    }
+    textarea { font-family: var(--mono); font-size: 11px; resize: vertical; }
+    .field { margin-bottom: 10px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .counter-box {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: #fafaf8;
+    }
+    .counter-val { font-size: 22px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-alt); font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+    .mono { font-family: var(--mono); font-size: 11px; }
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .bottom-grid {
+      max-width: 1240px;
+      margin: 0 auto 24px;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+    .status-msg { margin-top: 8px; font-size: 12px; color: var(--muted); min-height: 16px; }
+    .status-msg.err { color: var(--red-fg); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span class="brand">PreDial Gate</span>
+      <span id="entityLabel" class="pill">Entity: Apex Realty Pvt Ltd (ENT-APEX)</span>
+    </div>
+    <div class="meta-row">
+      <label for="callerSeriesSelect" style="margin:0;">Series</label>
+      <select id="callerSeriesSelect" style="width:auto;padding:4px 8px;">
+        <option value="1600">1600 (Service/Transactional)</option>
+        <option value="140">140 (Promotional)</option>
+        <option value="10DIGIT">10DIGIT (Undeclared Test)</option>
+      </select>
+      <span id="cbPill" class="pill green">GREEN · 0/3</span>
+      <button id="resumeBtn" class="hidden" type="button">Resume Campaign</button>
+      <button id="resetDemoBtn" type="button">Reset Demo</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="tabs">
+        <button id="tabSingleBtn" class="active" type="button">Single Lead</button>
+        <button id="tabCsvBtn" type="button">CSV Dry-Run</button>
+      </div>
+
+      <div id="panelSingle">
+        <div class="field">
+          <label for="phoneInput">Phone Number</label>
+          <input id="phoneInput" type="text" value="+919876543210" placeholder="+919876543210" />
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="consentTypeSelect">Consent Type</label>
+            <select id="consentTypeSelect">
+              <option value="ENQUIRY_7D">ENQUIRY_7D (168h)</option>
+              <option value="RENEWED_7D">RENEWED_7D (168h)</option>
+              <option value="EXISTING_CUSTOMER">EXISTING_CUSTOMER</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="callTypeSelect">Call Type</label>
+            <select id="callTypeSelect">
+              <option value="SERVICE">SERVICE</option>
+              <option value="PROMO">PROMO</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="proofRefInput">Proof Ref (Portal / WhatsApp)</label>
+          <input id="proofRefInput" type="text" value="99acres-lead-101" placeholder="e.g. 99acres-lead-101" />
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="enquiryAtInput">Enquiry At (IST/ISO)</label>
+            <input id="enquiryAtInput" type="text" />
+          </div>
+          <div class="field">
+            <label for="callTimeInput">Call Time (IST/ISO)</label>
+            <input id="callTimeInput" type="text" />
+          </div>
+        </div>
+        <button id="evaluateBtn" class="primary" type="button" style="width:100%;">Evaluate Lead</button>
+        <div id="singleStatus" class="status-msg"></div>
+      </div>
+
+      <div id="panelCsv" class="hidden">
+        <div class="toolbar">
+          <button id="loadMessyCsvBtn" type="button">Load Messy Sample CSV</button>
+          <button id="runCsvBtn" class="primary" type="button">Run Dry-Run</button>
+        </div>
+        <div class="field">
+          <label for="csvInput">CSV Payload (Evaluates Live Rules Without Mutating DB)</label>
+          <textarea id="csvInput" rows="10" placeholder="phone,call_time,consent_type,proof_ref,enquiry_at"></textarea>
+        </div>
+        <div id="csvStatus" class="status-msg"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="counters">
+        <div class="counter-box">
+          <label>Allow</label>
+          <div id="countAllow" class="counter-val">0</div>
+        </div>
+        <div class="counter-box">
+          <label>WhatsApp Re-consent</label>
+          <div id="countWa" class="counter-val">0</div>
+        </div>
+        <div class="counter-box">
+          <label>Block</label>
+          <div id="countBlock" class="counter-val">0</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <strong id="tableTitle">Live Decisions</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="exportCsvBtn" type="button">Export Clean CSV</button>
+          <button id="exportJsonBtn" type="button">Export Dispute JSON</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Phone</th>
+              <th>Rule Code</th>
+              <th>Reason</th>
+              <th>Receipt ID</th>
+            </tr>
+          </thead>
+          <tbody id="decisionsBody">
+            <tr><td colspan="4" class="mono" style="color:var(--muted);">No evaluations yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <section class="bottom-grid">
+    <div class="card">
+      <label>Simulate Dial Callback</label>
+      <div class="field">
+        <input id="callbackReceiptInput" type="text" placeholder="rcpt_..." class="mono" />
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="cbPlacedBtn" type="button" style="flex:1;">PLACED</button>
+        <button id="cbFailedBtn" type="button" style="flex:1;">FAILED</button>
+      </div>
+      <div id="cbStatus" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <label for="optOutPhoneInput">Log Opt-Out (HMAC-SHA256)</label>
+      <div class="field">
+        <input id="optOutPhoneInput" type="text" value="+919876543210" />
+      </div>
+      <button id="logOptOutBtn" type="button" style="width:100%;">Log Opt-Out</button>
+      <div id="optOutStatus" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <label for="complaintPhoneInput">Complaint Breaker (+ AI Flag)</label>
+      <div class="field">
+        <input id="complaintPhoneInput" type="text" value="+919811110001" />
+      </div>
+      <button id="logComplaintBtn" type="button" style="width:100%;">+1 Unique Complaint + AI Flag</button>
+      <div id="complaintStatus" class="status-msg"></div>
+    </div>
+  </section>
+
+  <script src="/static/predial.js"></script>
+</body>
+</html>

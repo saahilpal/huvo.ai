@@ -564,7 +564,7 @@ _FIELD_REGISTRY: dict[str, dict[str, Any]] = {
         "label": "Base Price (BSP)",
         "basis": "INR/sq ft",
         "min_val": Decimal(1000),
-        "max_val": Decimal(100000),
+        "max_val": Decimal(200000),
         "override_key": "BSP",
     },
     "field:edc_idc": {
@@ -1765,6 +1765,15 @@ def _process_single_message(
             return finish(200, "PROJECT_NOT_FOUND", f"Project {project_id} not found.", project_id)
 
         old_rate = _get_current_field_value(conn, project_id, target_unit, target_field)
+        if new_rate == old_rate:
+            unit_disp = "All units" if target_unit == "ALL" else _get_unit_label(conn, project_id, target_unit)
+            unit_sfx = "/sq ft" if fmeta.get("basis") == "INR/sq ft" else ""
+            return finish(
+                200,
+                "NO_CHANGE",
+                f"{proj_name} ({unit_disp}) — {fmeta['label']} is already ₹{int(new_rate):,}{unit_sfx}. No change needed.",
+                project_id,
+            )
         plausibility_multiplier = Decimal(3)
         if old_rate > 0 and (
             new_rate > old_rate * plausibility_multiplier or new_rate * plausibility_multiplier < old_rate
@@ -2258,9 +2267,10 @@ def list_whatsapp_webhook_events(
     request: Request,
     limit: int = Query(25, ge=1, le=100),
     project_id: str | None = Query(None),
+    canonical: bool = Query(False),
 ):
     """Returns recent webhook events & pending actions with masked E.164 numbers."""
-    store = _get_store(request)
+    store = _get_store(None) if canonical else _get_store(request)
     if not store.get_projects():
         store.seed_all_fixtures()
     ensure_webhook_schema(store.db_path)
@@ -2284,7 +2294,7 @@ def list_whatsapp_webhook_events(
             (limit,),
         ).fetchall()
         hist_rows = conn.execute(
-            "SELECT history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec, source, actor_masked, confirm_code, message_id, project_version, created_at FROM price_history ORDER BY created_at DESC LIMIT ?",
+            "SELECT history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec, source, actor_masked, confirm_code, message_id, project_version, created_at FROM price_history ORDER BY project_version DESC, created_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
 

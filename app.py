@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 
 from backend.audit_runner import AuditRunner
 from backend.file_parser import FileParseError, parse_uploaded_file
+from backend.phonetic_currency import format_indian_currency_commas
+from backend.predial_router import router as predial_router
 from backend.query_simulator import evaluate_buyer_query
 from backend.session_store import (
     MAX_SESSION_STORES,
@@ -65,6 +67,44 @@ _session_lock = threading.Lock()
 SESSION_DIR = Path(tempfile.gettempdir()) / "huvo_sessions"
 
 
+def _session_cookie_secret() -> str:
+    raw = os.environ.get("HUVO_WEBHOOK_SECRETS", "").strip()
+    if raw:
+        first = raw.split(",")[0].strip()
+        if first:
+            return first
+    return os.environ.get("HUVO_SESSION_SECRET", "").strip() or "huvo-local-session-secret"
+
+
+def _attach_session_cookie(
+    request: Request, response: JSONResponse, target_store: TruthStore, canonical: bool
+) -> JSONResponse:
+    if canonical:
+        return response
+    raw_sid = request.headers.get("x-session-id") or request.cookies.get("huvo_session_id")
+    if not raw_sid:
+        return response
+    try:
+        sid = validate_session_uuid(raw_sid)
+        from backend.session_store import SNAPSHOT_COOKIE_NAME, export_session_snapshot, seal_session_snapshot
+
+        snap = export_session_snapshot(target_store, sid)
+        token = seal_session_snapshot(snap, _session_cookie_secret())
+        is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        response.set_cookie(
+            key=SNAPSHOT_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+            max_age=SESSION_TTL_SECONDS,
+        )
+    except Exception:
+        pass
+    return response
+
+
 def _get_session_store(request: Request, canonical: bool = False, create_if_missing: bool = False) -> TruthStore:
     if canonical:
         return store
@@ -80,13 +120,24 @@ def _get_session_store(request: Request, canonical: bool = False, create_if_miss
                 os.utime(db_file, None)
             _session_stores.move_to_end(sid)
             return _session_stores[sid]
-        if not create_if_missing and not db_file.exists():
+        from backend.session_store import SNAPSHOT_COOKIE_NAME, rehydrate_session_store, unseal_session_snapshot
+
+        cookie_tok = request.cookies.get(SNAPSHOT_COOKIE_NAME)
+        snap = None
+        if not db_file.exists() and cookie_tok:
+            snap, is_exp = unseal_session_snapshot(cookie_tok, sid, [_session_cookie_secret()])
+            if is_exp:
+                snap = None
+        if not create_if_missing and not db_file.exists() and snap is None:
             return store
         SESSION_DIR.mkdir(parents=True, exist_ok=True)
         if len(_session_stores) >= MAX_SESSION_STORES:
             _session_stores.popitem(last=False)
-        _session_stores[sid] = TruthStore(db_path=db_file)
-        return _session_stores[sid]
+        s_store = TruthStore(db_path=db_file)
+        if snap is not None:
+            rehydrate_session_store(s_store, snap)
+        _session_stores[sid] = s_store
+        return s_store
 
 
 def _webhook_request_store(req: Request) -> TruthStore:
@@ -144,6 +195,7 @@ async def add_security_headers(request: Request, call_next):
 
 
 app.include_router(whatsapp_webhook_router)
+app.include_router(predial_router)
 
 frontend_dir = os.path.join(os.path.dirname(__file__), "frontend")
 if os.path.exists(frontend_dir):
@@ -368,7 +420,7 @@ def recompile_project(
                 detail={
                     "status": "error",
                     "error_code": "ERR_INVALID_PRICE_RANGE",
-                    "message": f"Rate ₹{invalid_rate:,}/sq ft is outside valid real estate range (₹1,000 to ₹2,00,000/sq ft).",
+                    "message": f"Rate {format_indian_currency_commas(invalid_rate)}/sq ft is outside valid real estate range (₹1,000 to ₹2,00,000/sq ft).",
                     "actionable_remedy": "Check the price per sq ft for typos before applying.",
                 },
             )
@@ -417,7 +469,7 @@ def recompile_project(
                 "units": updated["units"],
             }
 
-        return {
+        resp_payload = {
             "status": "success",
             "message": f"Successfully recompiled project '{project_id}' with live price & inventory update.",
             "project_id": project_id,
@@ -428,6 +480,9 @@ def recompile_project(
             "negative_constraints": updated["negative_constraints"],
             "units": updated["units"],
         }
+        return _attach_session_cookie(
+            request, JSONResponse(status_code=200, content=resp_payload), session_store, canonical
+        )
     except HTTPException:
         raise
     except FileNotFoundError as e:
@@ -551,11 +606,19 @@ def reset_project_fixtures(project_id: str, request: Request, canonical: bool = 
     try:
         target_store = store if canonical else _get_session_store(request, create_if_missing=True)
         restored = target_store.reset_project(project_id)
-        return {
-            "status": "success",
-            "message": f"Project '{project_id}' reset to baseline canonical fixtures.",
-            "project": restored,
-        }
+        return _attach_session_cookie(
+            request,
+            JSONResponse(
+                status_code=200,
+                content={
+                    "status": "success",
+                    "message": f"Project '{project_id}' reset to baseline canonical fixtures.",
+                    "project": restored,
+                },
+            ),
+            target_store,
+            canonical,
+        )
     except FileNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

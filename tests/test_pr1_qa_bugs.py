@@ -149,3 +149,100 @@ def test_session_recompile_updates_session_history_and_audit(monkeypatch):
         q20 = next(t for t in bench["tests"] if t["id"] == "Q20")
         assert "latest=9100" in q20["actual"]
         assert "hist_ver=2" in q20["actual"]
+
+
+def test_noop_bsp_returns_no_change_and_200k_max_bound(monkeypatch):
+    monkeypatch.setenv("HUVO_WEBHOOK_SECRETS", "test-secret-pr1")
+    monkeypatch.setenv("HUVO_AUTHORIZED_SENDERS", "+919999999999")
+    monkeypatch.setenv("SIMULATOR_MODE", "true")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        monkeypatch.setenv("FACTS_DB_PATH", str(Path(tmp) / "facts.db"))
+        client = TestClient(app)
+        import hashlib
+        import hmac
+        import json
+        import time
+        import uuid
+
+        def post_sim(text_body):
+            payload = {
+                "object": "whatsapp_business_account",
+                "entry": [
+                    {
+                        "id": "sim",
+                        "changes": [
+                            {
+                                "field": "messages",
+                                "value": {
+                                    "messaging_product": "whatsapp",
+                                    "metadata": {"phone_number_id": "1457042090834661"},
+                                    "messages": [
+                                        {
+                                            "from": "919999999999",
+                                            "id": f"wamid.{uuid.uuid4().hex[:8]}",
+                                            "timestamp": str(int(time.time())),
+                                            "type": "text",
+                                            "text": {"body": text_body},
+                                        }
+                                    ],
+                                },
+                            }
+                        ],
+                    }
+                ],
+            }
+            raw = json.dumps(payload).encode("utf-8")
+            sig = "sha256=" + hmac.new(b"test-secret-pr1", raw, hashlib.sha256).hexdigest()
+            return client.post(
+                "/api/v1/webhooks/whatsapp",
+                content=raw,
+                headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig},
+            )
+
+        # Default Sector 79 BSP is 8600 -> BSP 8600 must be NO_CHANGE (no PIN)
+        r_noop = post_sim("BSP 8600")
+        assert r_noop.status_code == 200
+        assert r_noop.json()["processed"][0]["outcome"] == "NO_CHANGE"
+        assert "PIN:" not in r_noop.json()["processed"][0]["reply"]
+
+        # Aligned 2,00,000 max bound matches Fact Engine
+        from decimal import Decimal
+
+        from backend.whatsapp_webhook import _FIELD_REGISTRY
+
+        assert _FIELD_REGISTRY["field:bsp"]["max_val"] == Decimal(200000)
+
+
+def test_invalid_price_range_indian_commas_and_cookie_rehydration(monkeypatch):
+    with tempfile.TemporaryDirectory() as tmp:
+        monkeypatch.setenv("FACTS_DB_PATH", str(Path(tmp) / "facts.db"))
+        client = TestClient(app)
+        sid = "44444444-4444-4444-8444-444444444444"
+
+        r_bad = client.post(
+            "/api/v1/projects/PRJ-GGM-79/recompile",
+            headers={"X-Session-ID": sid},
+            json={"bulletin_text": "BSP hiked to 99999999/sqft"},
+        )
+        assert r_bad.status_code == 422
+        assert "₹9,99,99,999" in r_bad.json()["message"]
+
+        # Recompile sets signed session cookie; simulate cold microVM where /tmp/huvo_sessions/{sid}.db is missing
+        r_ok = client.post(
+            "/api/v1/projects/PRJ-GGM-79/recompile",
+            headers={"X-Session-ID": sid},
+            json={"bulletin_text": "BSP hiked to 9100/sqft"},
+        )
+        assert r_ok.status_code == 200
+        from app import SESSION_DIR, _session_stores
+
+        _session_stores.pop(sid, None)
+        db_file = SESSION_DIR / f"{sid}.db"
+        if db_file.exists():
+            db_file.unlink()
+
+        r_hist = client.get("/api/v1/projects/PRJ-GGM-79/history?limit=5", headers={"X-Session-ID": sid})
+        assert r_hist.status_code == 200
+        assert r_hist.json()["history"][0]["new_value_dec"] == "9100"
+        assert r_hist.json()["history"][0]["project_version"] == 2
