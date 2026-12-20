@@ -118,3 +118,34 @@ def test_simulator_staged_pin_includes_demo_label(monkeypatch):
         body = resp.json()
         assert body["processed"][0]["outcome"] == "STAGED"
         assert "(Demo PIN — SMS disabled)" in body["processed"][0]["reply"]
+        assert "(PIN required)" in body["processed"][0]["reply"]
+        assert "Tap Confirm" not in body["processed"][0]["reply"]
+
+
+def test_session_recompile_updates_session_history_and_audit(monkeypatch):
+    with tempfile.TemporaryDirectory() as tmp:
+        monkeypatch.setenv("FACTS_DB_PATH", str(Path(tmp) / "facts.db"))
+        client = TestClient(app)
+        sid = "22222222-2222-4222-8222-222222222222"
+
+        r_up = client.post(
+            "/api/v1/projects/PRJ-GGM-79/recompile",
+            headers={"X-Session-ID": sid},
+            json={"bulletin_text": "BSP hiked to 9100/sqft"},
+        )
+        assert r_up.status_code == 200
+        assert r_up.json()["active_bsp_rate_sqft"] == 9100
+
+        r_hist = client.get("/api/v1/projects/PRJ-GGM-79/history?limit=5", headers={"X-Session-ID": sid})
+        assert r_hist.status_code == 200
+        hist = r_hist.json()["history"]
+        assert hist[0]["new_value_dec"] == "9100"
+        assert hist[0]["project_version"] == 2
+
+        r_aud = client.post("/api/v1/audit/run?project_id=PRJ-GGM-79", headers={"X-Session-ID": sid})
+        assert r_aud.status_code == 200
+        bench = r_aud.json()["benchmark"]
+        assert bench["passed"] == bench["total_tests"]
+        q20 = next(t for t in bench["tests"] if t["id"] == "Q20")
+        assert "latest=9100" in q20["actual"]
+        assert "hist_ver=2" in q20["actual"]

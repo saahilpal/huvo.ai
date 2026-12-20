@@ -316,9 +316,10 @@ def recompile_project(
     request: Request,
     project_id: str | None = "PRJ-GGM-79",
     payload: RecompileRequest | None = None,
+    canonical: bool = Query(False),
 ):
     """Recompiles canonical facts with updated live price & inventory bulletin in <1.5s."""
-    session_store = _get_session_store(request, create_if_missing=True)
+    session_store = store if canonical else _get_session_store(request, create_if_missing=True)
     project = session_store.get_project(project_id or "PRJ-GGM-79")
     if not project:
         raise HTTPException(
@@ -545,10 +546,11 @@ async def upload_collateral_file(
 
 
 @app.post("/api/v1/projects/{project_id}/reset")
-def reset_project_fixtures(project_id: str, request: Request):
+def reset_project_fixtures(project_id: str, request: Request, canonical: bool = Query(False)):
     """Resets project to baseline fixtures in SQLite."""
     try:
-        restored = _get_session_store(request, create_if_missing=True).reset_project(project_id)
+        target_store = store if canonical else _get_session_store(request, create_if_missing=True)
+        restored = target_store.reset_project(project_id)
         return {
             "status": "success",
             "message": f"Project '{project_id}' reset to baseline canonical fixtures.",

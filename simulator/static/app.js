@@ -15,6 +15,7 @@
   let resetArmed = false;
   let resetTimer = null;
   let activeDialogContext = null;
+  let autoOpenNextList = false;
 
   const waAppEl = document.getElementById('simWaApp');
   const inboxListEl = document.getElementById('simInboxList');
@@ -420,6 +421,7 @@
           btn.addEventListener('click', () => {
             supersedeCard(stack);
             if (reply.id === '__welcome_hi__') {
+              autoOpenNextList = true;
               dispatchPayload(
                 {
                   type: 'interactive',
@@ -459,6 +461,10 @@
           openListDialog(inter, trigger);
         });
         group.appendChild(trigger);
+        if (autoOpenNextList && !skipSave) {
+          autoOpenNextList = false;
+          setTimeout(() => openListDialog(inter, trigger), 0);
+        }
       }
     }
 
@@ -735,6 +741,7 @@
   if (menuBtn) {
     menuBtn.addEventListener('click', () => {
       if (sending) return;
+      autoOpenNextList = true;
       dispatchPayload(
         {
           type: 'interactive',

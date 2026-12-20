@@ -383,10 +383,16 @@ function updateExtractorPill(method, latencyMs, fallbackReason = null) {
 /**
  * Fetch & Load Project Data (Fixes Bug 2: Zero Cross-Project Leakage)
  */
-async function loadProject(projectId) {
+async function loadProject(projectId, opts = {}) {
   const tabBtns = Array.from(document.querySelectorAll('.project-tab-btn'));
   tabBtns.forEach((b) => { b.disabled = true; });
   if (elements.headerProjectName) elements.headerProjectName.textContent = 'Loading project...';
+  if (!opts.preserveUnitId && elements.sidebarAuditBadge) {
+    elements.sidebarAuditBadge.textContent = '--/--';
+    elements.sidebarAuditBadge.className = 'px-1.5 py-0.5 text-[10px] font-mono rounded bg-gray-100 text-gray-600 font-semibold';
+  }
+  const inlineRera = document.getElementById('inlineReraBlockBanner');
+  if (inlineRera) inlineRera.classList.add('hidden');
   try {
     const q = state.canonicalMode ? '?canonical=true' : '';
     const resp = await fetch(`/api/v1/projects/${projectId}${q}`);
@@ -398,7 +404,8 @@ async function loadProject(projectId) {
     const data = await resp.json();
     state.projectData = data.project;
     state.currentProjectId = projectId;
-    state.selectedUnitId = null; // Reset unit selection so it auto-selects project's primary unit
+    const validPrev = opts.preserveUnitId && (state.projectData.units || []).some((u) => u.unit_id === opts.preserveUnitId);
+    state.selectedUnitId = validPrev ? opts.preserveUnitId : null;
 
     // Update Header from backend canonical data
     const authShort = (state.projectData.rera_registration_number || '').includes('UPRERA') ? 'UP RERA' : 'HARERA';
@@ -715,7 +722,8 @@ async function applyPriceUpdate() {
   hideNotice();
 
   try {
-    const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/recompile`, {
+    const q = state.canonicalMode ? '?canonical=true' : '';
+    const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/recompile${q}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bulletin_text: rawText })
@@ -743,9 +751,17 @@ async function applyPriceUpdate() {
       const blockedList = Array.isArray(data.blocked_claims) && data.blocked_claims.length
         ? data.blocked_claims.join('; ')
         : (data.statutory_warning || data.message || 'RERA statutory facts cannot be altered.');
+      const inlineRera = document.getElementById('inlineReraBlockBanner');
+      const inlineReraText = document.getElementById('inlineReraBlockText');
+      if (inlineRera && inlineReraText) {
+        inlineReraText.textContent = blockedList;
+        inlineRera.classList.remove('hidden');
+      }
       showNotice('warning', 'Statutory Override Blocked', blockedList);
       showToast(`RERA blocked: ${blockedList}`, 'warning');
     } else {
+      const inlineRera = document.getElementById('inlineReraBlockBanner');
+      if (inlineRera) inlineRera.classList.add('hidden');
       showNotice('success', 'Update Applied Successfully', `Facts updated in SQLite. Active base rate is now ₹${data.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft.`);
       showToast(`Applied! Base rate is now ₹${data.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft.`, 'success');
 
@@ -931,8 +947,11 @@ function renderUploadSummary(data) {
  */
 async function resetProjectFixtures() {
   hideNotice();
+  const inlineRera = document.getElementById('inlineReraBlockBanner');
+  if (inlineRera) inlineRera.classList.add('hidden');
   try {
-    const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/reset`, { method: 'POST' });
+    const q = state.canonicalMode ? '?canonical=true' : '';
+    const resp = await fetch(`/api/v1/projects/${state.currentProjectId}/reset${q}`, { method: 'POST' });
     const data = await resp.json();
     if (data.status === 'success') {
       state.projectData = data.project;
@@ -1181,6 +1200,13 @@ function initEventListeners() {
 
   // Notice Banner close
   elements.closeNoticeBtn.addEventListener('click', hideNotice);
+  const closeInlineReraBtn = document.getElementById('closeInlineReraBlockBtn');
+  if (closeInlineReraBtn) {
+    closeInlineReraBtn.addEventListener('click', () => {
+      const inlineRera = document.getElementById('inlineReraBlockBanner');
+      if (inlineRera) inlineRera.classList.add('hidden');
+    });
+  }
 
   // Reset Project button
   elements.resetProjectBtn.addEventListener('click', resetProjectFixtures);
@@ -1334,6 +1360,7 @@ function initEventListeners() {
   const canonicalSyncStatus = document.getElementById('canonicalSyncStatus');
   if (canonicalModeToggle) {
     canonicalModeToggle.addEventListener('change', () => {
+      const prevUnitId = state.selectedUnitId;
       state.canonicalMode = canonicalModeToggle.checked;
       if (canonicalSyncStatus) {
         canonicalSyncStatus.textContent = state.canonicalMode ? '(Canonical)' : '(Session)';
@@ -1347,7 +1374,7 @@ function initEventListeners() {
           : 'Live Webhook Sync OFF — using isolated session.',
         'info'
       );
-      loadProject(state.currentProjectId);
+      loadProject(state.currentProjectId, { preserveUnitId: prevUnitId });
     });
   }
 }

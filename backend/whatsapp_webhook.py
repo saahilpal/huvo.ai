@@ -1821,7 +1821,7 @@ def _process_single_message(
             f"{fmeta['label']}: ₹{int(old_rate):,} -> ₹{int(new_rate):,}{unit_sfx}"
             f"{preview_line}{warn_line}\n\n"
             f"PIN: {code}{pin_suffix}\n"
-            f"Tap Confirm or reply {code} to apply."
+            f"Reply {code} to apply (PIN required)."
         )
         review_msg = _build_button_message(
             sender_e164,
