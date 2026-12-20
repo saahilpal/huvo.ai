@@ -96,3 +96,48 @@ def test_compound_queries_and_gibberish_and_sold_out_exclusions():
     q4 = evaluate_buyer_query(proj, "asdfghjkl")
     assert q4["intent"] == "gibberish"
     assert "rephrase" in q4["answer"].lower()
+
+
+def test_predial_reset_block_then_two_allows_newest_first():
+    client = TestClient(app)
+    assert client.post("/api/v1/demo/reset").status_code == 200
+    assert client.get("/api/v1/campaigns/CMP-GGM-01").json()["decisions"] == []
+
+    # 1. BLOCK (A2P_UNDECLARED) on 10DIGIT + TRANSACTIONAL for +919876543210
+    r_blk = client.post(
+        "/api/v1/gate/evaluate",
+        json={
+            "campaign_id": "CMP-GGM-01",
+            "phone": "+919876543210",
+            "caller_series": "10DIGIT",
+            "call_type": "TRANSACTIONAL",
+            "consent_type": "ENQUIRY_7D",
+            "proof_ref": "99acres-lead-101",
+            "enquiry_at": "2026-12-20T10:00:00+05:30",
+            "call_time": "2026-12-20T11:00:00+05:30",
+        },
+    ).json()
+    assert r_blk["decision"] == "BLOCK"
+    assert r_blk["rule_code"] == "A2P_UNDECLARED"
+
+    # 2. ALLOW for +919800001001, then ALLOW for +919800001002
+    for phone in ("+919800001001", "+919800001002"):
+        r_ok = client.post(
+            "/api/v1/gate/evaluate",
+            json={
+                "campaign_id": "CMP-GGM-01",
+                "phone": phone,
+                "caller_series": "1600",
+                "call_type": "TRANSACTIONAL",
+                "consent_type": "ENQUIRY_7D",
+                "proof_ref": "lead-ref",
+                "enquiry_at": "2026-12-20T10:00:00+05:30",
+                "call_time": "2026-12-20T11:00:00+05:30",
+            },
+        ).json()
+        assert r_ok["decision"] == "ALLOW"
+
+    decisions = client.get("/api/v1/campaigns/CMP-GGM-01").json()["decisions"]
+    assert len(decisions) == 3
+    assert [d["phone_masked"] for d in decisions] == ["+91••••1002", "+91••••1001", "+91••••3210"]
+    assert decisions[2]["rule_code"] == "A2P_UNDECLARED"

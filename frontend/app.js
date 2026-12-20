@@ -439,10 +439,10 @@ async function loadProject(projectId, opts = {}) {
     document.querySelectorAll('.project-tab-btn').forEach((btn) => {
       const pid = btn.getAttribute('data-project-id');
       if (pid === projectId) {
-        btn.className = 'project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between bg-gray-900 text-white';
+        btn.className = 'project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between gap-2 bg-gray-900 text-white';
         btn.querySelector('span:last-child').className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0';
       } else {
-        btn.className = 'project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between text-gray-600 hover:bg-gray-100 hover:text-gray-900';
+        btn.className = 'project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between gap-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900';
         btn.querySelector('span:last-child').className = 'w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0';
       }
     });
