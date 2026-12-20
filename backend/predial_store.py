@@ -5,7 +5,7 @@ import hmac
 import os
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -58,10 +58,8 @@ class PreDialStore:
             yield conn
             conn.execute("COMMIT")
         except Exception:
-            try:
+            with suppress(Exception):
                 conn.execute("ROLLBACK")
-            except Exception:
-                pass
             raise
         finally:
             conn.close()

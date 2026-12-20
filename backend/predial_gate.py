@@ -79,10 +79,7 @@ def parse_timestamp_utc(raw_ts: str | float | None, now_utc: datetime) -> tuple[
             if s.endswith("Z"):
                 s = s[:-1] + "+00:00"
             dt = datetime.fromisoformat(s)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=IST).astimezone(UTC)
-            else:
-                dt = dt.astimezone(UTC)
+            dt = dt.replace(tzinfo=IST).astimezone(UTC) if dt.tzinfo is None else dt.astimezone(UTC)
     except Exception:
         return None, "INVALID_INPUT"
 
@@ -132,7 +129,11 @@ def evaluate_in_tx(
     entity_id = (payload.get("entity_id") or camp["entity_id"]).strip()
     caller_series = (payload.get("caller_series") or camp["caller_series"]).strip()
     call_type = (payload.get("call_type") or camp["call_type"]).strip().upper()
-    a2p_declared = bool(payload["a2p_declared"]) if "a2p_declared" in payload and payload["a2p_declared"] is not None else bool(camp["a2p_declared"])
+    a2p_declared = (
+        bool(payload["a2p_declared"])
+        if "a2p_declared" in payload and payload["a2p_declared"] is not None
+        else bool(camp["a2p_declared"])
+    )
 
     receipt_id = f"rcpt_{uuid.uuid4().hex[:12]}"
     raw_phone = str(payload.get("phone") or "")
@@ -198,7 +199,9 @@ def evaluate_in_tx(
     # 1. INVALID_INPUT (phone + E+ corruption + timestamp)
     e164, phone_err, jurisdiction = normalize_phone(raw_phone)
     if phone_err == "CORRUPTED_PHONE":
-        return finalize("BLOCK", "CORRUPTED_PHONE", "Phone contains Excel scientific notation (E+).", phone_masked=raw_phone[:12])
+        return finalize(
+            "BLOCK", "CORRUPTED_PHONE", "Phone contains Excel scientific notation (E+).", phone_masked=raw_phone[:12]
+        )
     if phone_err or not e164:
         return finalize("BLOCK", "INVALID_INPUT", "Malformed phone number.", phone_masked=raw_phone[:12] or "***")
 

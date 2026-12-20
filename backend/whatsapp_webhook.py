@@ -1747,6 +1747,34 @@ def _process_single_message(
         if parse_err:
             return finish(200, "REJECTED", parse_err, project_id)
         if new_rate is None:
+            if not in_wizard_value and re.search(
+                r"\b(?:price|rate|cost|kitna|kya\s+hai|all[\-\s]*inclusive)\b",
+                norm_text,
+                re.IGNORECASE,
+            ):
+                from backend.query_simulator import evaluate_buyer_query
+
+                proj_full = store.get_project(project_id)
+                if proj_full:
+                    q_res = evaluate_buyer_query(proj_full, norm_text)
+                    reply_body = (
+                        q_res.get("answer")
+                        or f"Active BSP for {proj_name} is ₹{proj_full.get('active_bsp_rate_sqft', 0):,}/sq ft."
+                    )
+                    return finish(
+                        200,
+                        "PRICE_QUERY",
+                        reply_body,
+                        project_id,
+                        [
+                            _build_button_message(
+                                sender_e164,
+                                reply_body,
+                                [("menu:check_price", "Check Price"), ("action:menu", "Open Menu")],
+                                header="Verified Price",
+                            )
+                        ],
+                    )
             return finish(
                 200,
                 "UNRECOGNIZED",

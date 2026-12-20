@@ -346,6 +346,13 @@ html, body {
   color: var(--ink-muted);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .reset-btn {
   min-width: 44px;
   min-height: 44px;

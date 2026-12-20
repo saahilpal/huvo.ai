@@ -2,7 +2,7 @@
   'use strict';
 
   const SESSION_KEY = 'huvo_sim_session_id';
-  const CHATS_STORAGE_KEY = 'huvo_sim_chats_v1';
+  const CHATS_STORAGE_KEY = 'huvo_sim_chats_v2';
   const PROPERTIES = [
     { id: 'PRJ-GGM-79', name: 'Sector 79 Heights, Gurugram', avatar: 'S7' },
     { id: 'PRJ-NOI-150', name: 'Green Meadows, Noida', avatar: 'GM' },
@@ -69,6 +69,7 @@
 
   function loadChatsState() {
     try {
+      localStorage.removeItem('huvo_sim_chats_v1');
       const raw = localStorage.getItem(CHATS_STORAGE_KEY);
       if (!raw) return defaultChatsState();
       const parsed = JSON.parse(raw);
