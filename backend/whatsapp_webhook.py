@@ -1815,11 +1815,12 @@ def _process_single_message(
         unit_sfx = "/sq ft" if fmeta.get("basis") == "INR/sq ft" else ""
         warn_line = "\nWARNING: >20% change!" if is_fat_finger else ""
         preview_line = f"\n{preview}" if preview else ""
+        pin_suffix = " (Demo PIN — SMS disabled)" if is_simulator_mode() else ""
         reply = (
             f"{proj_name} ({unit_disp})\n"
             f"{fmeta['label']}: ₹{int(old_rate):,} -> ₹{int(new_rate):,}{unit_sfx}"
             f"{preview_line}{warn_line}\n\n"
-            f"PIN: {code}\n"
+            f"PIN: {code}{pin_suffix}\n"
             f"Tap Confirm or reply {code} to apply."
         )
         review_msg = _build_button_message(

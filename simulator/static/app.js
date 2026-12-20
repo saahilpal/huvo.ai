@@ -26,6 +26,7 @@
   const inputEl = document.getElementById('simChatInput');
   const sendBtn = document.getElementById('simChatSendBtn');
   const resetBtn = document.getElementById('simResetBtn');
+  const menuBtn = document.getElementById('simMenuBtn');
   const statusEl = document.getElementById('simContactStatus');
   const listDialog = document.getElementById('simListDialog');
   const listTitleEl = document.getElementById('simListTitle');
@@ -349,6 +350,11 @@
     return { group, footer, receiptSlot };
   }
 
+  function formatBotPinLabel(text) {
+    if (!text) return '';
+    return String(text).replace(/(\bPIN:\s*\d{4})(?!\s*\(Demo PIN)/g, '$1 (Demo PIN — SMS disabled)');
+  }
+
   function appendBotMessage(msg, outcome, tsSeconds, skipSave) {
     const ts = tsSeconds || Math.floor(Date.now() / 1000);
     const group = document.createElement('div');
@@ -374,7 +380,7 @@
       }
 
       const bodyDiv = document.createElement('div');
-      bodyDiv.textContent = (inter.body && inter.body.text) ? inter.body.text : '';
+      bodyDiv.textContent = formatBotPinLabel((inter.body && inter.body.text) ? inter.body.text : '');
       bubble.appendChild(bodyDiv);
 
       if (inter.footer && inter.footer.text) {
@@ -385,7 +391,7 @@
       }
     } else {
       const bodyDiv = document.createElement('div');
-      bodyDiv.textContent = (msg.text && msg.text.body) ? msg.text.body : '';
+      bodyDiv.textContent = formatBotPinLabel((msg.text && msg.text.body) ? msg.text.body : '');
       bubble.appendChild(bodyDiv);
     }
 
@@ -414,7 +420,16 @@
           btn.addEventListener('click', () => {
             supersedeCard(stack);
             if (reply.id === '__welcome_hi__') {
-              dispatchPayload({ type: 'text', message: 'hi' }, 'hi', stack);
+              dispatchPayload(
+                {
+                  type: 'interactive',
+                  interaction_type: 'button_reply',
+                  id: 'action:menu',
+                  title: 'Open Menu',
+                },
+                'Open Menu',
+                stack
+              );
               return;
             }
             dispatchPayload(
@@ -667,7 +682,12 @@
       if (resp.ok && data.session_id) {
         setSessionId(data.session_id);
         lastSyncedProjectId = 'PRJ-GGM-79';
-        chatsState = defaultChatsState();
+        const welcome = makeWelcomeEntry();
+        chatsState[activeProjectId] = {
+          messages: [welcome],
+          lastPreview: 'Tap Open Menu or type BSP 8900',
+          lastTime: formatTime(welcome.ts),
+        };
         saveChatsState();
         renderInbox();
         renderActiveThread();
@@ -709,6 +729,22 @@
       inputEl.value = '';
       updateSendButtonState();
       dispatchPayload({ type: 'text', message: text }, text, null);
+    });
+  }
+
+  if (menuBtn) {
+    menuBtn.addEventListener('click', () => {
+      if (sending) return;
+      dispatchPayload(
+        {
+          type: 'interactive',
+          interaction_type: 'button_reply',
+          id: 'action:menu',
+          title: 'Open Menu',
+        },
+        'Open Menu',
+        null
+      );
     });
   }
 

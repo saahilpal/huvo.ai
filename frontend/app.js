@@ -261,7 +261,7 @@ function showToast(message, type = 'info') {
   if (type === 'error') borderClass = 'border-red-300 bg-red-50 text-red-900';
   if (type === 'warning') borderClass = 'border-amber-300 bg-amber-50 text-amber-900';
 
-  toast.className = `p-3 rounded-lg border shadow-sm text-xs font-medium pointer-events-auto transition-opacity duration-200 opacity-0 translate-y-1 ${borderClass}`;
+  toast.className = `p-3 rounded-lg border shadow-md text-xs font-medium pointer-events-auto transition-all duration-200 opacity-0 translate-y-1 ${borderClass}`;
   toast.textContent = message;
 
   elements.toastContainer.appendChild(toast);
@@ -269,6 +269,7 @@ function showToast(message, type = 'info') {
   // Trigger animation
   requestAnimationFrame(() => {
     toast.classList.remove('opacity-0', 'translate-y-1');
+    toast.classList.add('opacity-100');
   });
 
   setTimeout(() => {
@@ -284,18 +285,20 @@ function showToast(message, type = 'info') {
  */
 function switchView(viewName) {
   state.activeView = viewName;
+  hideNotice();
   const steps = ['sim', 'step1', 'step2', 'step3'];
 
   steps.forEach((s) => {
     const btn = document.getElementById(`viewBtn-${s}`);
     const sec = document.getElementById(`viewSection-${s}`);
     if (!btn || !sec) return;
+    const layout = s === 'step3' ? 'flex items-center justify-between' : '';
     if (s === viewName) {
       sec.classList.remove('hidden');
-      btn.className = 'view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors bg-[#F4F3EE] text-[#141413] border border-[#D8D5CC]';
+      btn.className = `view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors ${layout} bg-[#F4F3EE] text-[#141413] border border-[#D8D5CC]`.trim();
     } else {
       sec.classList.add('hidden');
-      btn.className = 'view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent';
+      btn.className = `view-nav-btn w-full min-h-[44px] text-left p-2.5 rounded-md text-xs font-medium transition-colors ${layout} text-gray-600 hover:bg-[#F4F3EE] hover:text-[#141413] border border-transparent`.trim();
     }
   });
 
@@ -381,6 +384,9 @@ function updateExtractorPill(method, latencyMs, fallbackReason = null) {
  * Fetch & Load Project Data (Fixes Bug 2: Zero Cross-Project Leakage)
  */
 async function loadProject(projectId) {
+  const tabBtns = Array.from(document.querySelectorAll('.project-tab-btn'));
+  tabBtns.forEach((b) => { b.disabled = true; });
+  if (elements.headerProjectName) elements.headerProjectName.textContent = 'Loading project...';
   try {
     const q = state.canonicalMode ? '?canonical=true' : '';
     const resp = await fetch(`/api/v1/projects/${projectId}${q}`);
@@ -402,6 +408,18 @@ async function loadProject(projectId) {
     // Clear stale Step 2 simulator output on project switch
     if (elements.simResultBox) elements.simResultBox.classList.add('hidden');
     if (elements.simQueryInput) elements.simQueryInput.value = '';
+    const simValEl = document.getElementById('simQueryValidation');
+    if (simValEl) simValEl.classList.add('hidden');
+    const soldChip = document.getElementById('simSoldOutChip');
+    if (soldChip) {
+      const soldUnit = (state.projectData.units || []).find((u) => u.status === 'SOLD_OUT');
+      if (soldUnit) {
+        const shortName = soldUnit.name.split('(')[0].trim();
+        soldChip.textContent = `Is ${soldUnit.tower} ${shortName} available?`;
+      } else {
+        soldChip.textContent = 'Which units are available?';
+      }
+    }
 
     // Update Active Project Tab in Sidebar
     document.querySelectorAll('.project-tab-btn').forEach((btn) => {
@@ -437,6 +455,8 @@ async function loadProject(projectId) {
     loadWebhookAndHistoryFeed(projectId);
   } catch (err) {
     showNotice('error', 'Network Connection Error', 'Could not connect to the local Fact Engine API.');
+  } finally {
+    tabBtns.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -585,9 +605,14 @@ function renderPricingDetails() {
   elements.metricEfficiencyPct.textContent = `${unit.carpet_efficiency_percentage.toFixed(1)}% Efficiency`;
   elements.metricBspRate.textContent = `₹${p.bsp_rate_sqft.toLocaleString('en-IN')} / sq ft`;
 
-  // Compute dynamic rates per sq ft
+  // Compute dynamic rates per sq ft & regulator
   const edcRateSqft = Math.round(p.edc_idc_total / unit.super_area_sqft);
   const ifmsRateSqft = Math.round(p.ifms_total / unit.super_area_sqft);
+  const authShort = (state.projectData.rera_registration_number || '').includes('UPRERA') ? 'UP RERA' : 'HARERA';
+  const openParkingNoteEl = document.getElementById('openParkingPolicyNote');
+  if (openParkingNoteEl) {
+    openParkingNoteEl.textContent = `Supreme Court of India (Nahalchand Laloochand) & ${authShort} rules prohibit sale of open bays as independent units.`;
+  }
 
   // Itemized Cost Table
   const tbody = elements.itemizedCostTableBody;
@@ -597,11 +622,11 @@ function renderPricingDetails() {
     { name: 'Base Sale Price (BSP)', basis: `${unit.super_area_sqft} sq ft Super Area`, rate: `₹${p.bsp_rate_sqft.toLocaleString('en-IN')}/sq ft`, amount: p.bsp_total, remark: 'Commercial rate directive' },
     { name: 'External & Internal Dev Charges (EDC/IDC)', basis: `${unit.super_area_sqft} sq ft`, rate: `₹${edcRateSqft}/sq ft`, amount: p.edc_idc_total, remark: 'Statutory government charges' },
     { name: 'Reserved Covered Car Parking', basis: '1 Reserved Covered Bay', rate: `₹${p.car_parking_total.toLocaleString('en-IN')}`, amount: p.car_parking_total, remark: 'Sanctioned private covered bay' },
-    { name: 'Open Car Parking', basis: 'Common Area Allotment', rate: '₹0 (Not Saleable)', amount: 0, remark: 'HARERA 2021 Rules & Supreme Court (Nahalchand Laloochand)' },
+    { name: 'Open Car Parking', basis: 'Common Area Allotment', rate: '₹0 (Not Saleable)', amount: 0, remark: `${authShort} Rules & Supreme Court (Nahalchand Laloochand)` },
     { name: 'Clubhouse Membership Charges', basis: 'Club Facility Right', rate: `₹${p.club_total.toLocaleString('en-IN')}`, amount: p.club_total, remark: 'Mandatory amenity charge' },
     { name: 'Interest Free Maintenance Security (IFMS)', basis: `${unit.super_area_sqft} sq ft`, rate: `₹${ifmsRateSqft}/sq ft`, amount: p.ifms_total, remark: 'Refundable sinking deposit' },
-    { name: 'Subtotal Before Statutory Taxes', basis: 'Sum of all components', rate: 'Net', amount: p.subtotal_before_tax, remark: 'Taxable supply value' },
-    { name: 'Goods & Services Tax (GST 5%)', basis: '5.0% on Subtotal', rate: '5%', amount: p.gst_amount, remark: 'RERA compliant residential rate' },
+    { name: 'Subtotal Before Statutory Taxes', basis: 'Sum of all components', rate: 'Net', amount: p.subtotal_before_tax, remark: 'Taxable supply value (GST excl. IFMS)' },
+    { name: 'Goods & Services Tax (GST 5%)', basis: '5.0% on Subtotal (excl. IFMS)', rate: '5%', amount: p.gst_amount, remark: 'RERA compliant residential rate' },
     { name: 'Stamp Duty & Registration (7%)', basis: '7.0% on Subtotal', rate: '7%', amount: p.stamp_duty_amount, remark: 'State Revenue Authority estimate' },
     { name: 'Final All-Inclusive Amount', basis: 'Subtotal + Taxes', rate: 'Grand Total', amount: p.total_all_inclusive, remark: 'Legally complete quote' },
   ];
@@ -643,10 +668,11 @@ function renderPricingDetails() {
     tbody.appendChild(tr);
   });
 
-  // Voice Agent Output (Trimmed Quotes, Zero Leading Zeros)
+  // Voice Agent Output (Exact Rupees + Explicit Spoken Rounding + Sold-Out Warning)
   elements.phoneticSpeechString.textContent = `"${p.phonetic_speech_text.trim()}"`;
-  
-  const scriptText = `The all-inclusive price for the ${unit.name} unit is ${p.phonetic_speech_text.trim()}. This includes base price, covered parking, club charges, and all statutory taxes. Open parking cannot be sold by law.`;
+
+  const soldPrefix = unit.status === 'SOLD_OUT' ? 'Warning: This unit is SOLD OUT and unavailable for booking. ' : '';
+  const scriptText = `${soldPrefix}The exact all-inclusive price for the ${unit.name} unit is ${p.formatted_inr} (spoken: ${p.phonetic_speech_text.trim()}). This includes base price, covered parking, club charges, and all statutory taxes. Open parking cannot be sold by law.`;
   elements.conversationalVoiceScript.textContent = `"${scriptText.trim()}"`;
 
   // Simulator Placeholder update matching unit
@@ -714,12 +740,11 @@ async function applyPriceUpdate() {
     }
 
     if (data.status === 'warning' && data.statutory_override_blocked) {
-      showNotice(
-        'warning', 
-        'Statutory Override Blocked', 
-        data.statutory_warning || data.message || 'RERA statutory facts cannot be altered by a commercial sales update.'
-      );
-      showToast('Statutory override attempt blocked by RERA.', 'warning');
+      const blockedList = Array.isArray(data.blocked_claims) && data.blocked_claims.length
+        ? data.blocked_claims.join('; ')
+        : (data.statutory_warning || data.message || 'RERA statutory facts cannot be altered.');
+      showNotice('warning', 'Statutory Override Blocked', blockedList);
+      showToast(`RERA blocked: ${blockedList}`, 'warning');
     } else {
       showNotice('success', 'Update Applied Successfully', `Facts updated in SQLite. Active base rate is now ₹${data.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft.`);
       showToast(`Applied! Base rate is now ₹${data.active_bsp_rate_sqft.toLocaleString('en-IN')}/sq ft.`, 'success');
@@ -729,8 +754,12 @@ async function applyPriceUpdate() {
       elements.updateTimestampText.textContent = `Last Applied: ${now.toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit', second:'2-digit'})}`;
     }
 
-    // Update Extractor status badge
+    // Update Extractor status badge & sidebar latency
     updateExtractorPill(data.extractor_used, data.extraction_ms);
+    const sideLat = document.getElementById('sidebarLatencyValue');
+    if (sideLat && typeof data.extraction_ms === 'number') {
+      sideLat.textContent = `${data.extraction_ms}ms`;
+    }
 
     // Refresh Project Data from response
     state.projectData.active_bsp_rate_sqft = data.active_bsp_rate_sqft;
@@ -981,8 +1010,8 @@ async function runAudit() {
   elements.runAuditBtn.querySelector('span').textContent = 'Auditing...';
 
   try {
-    const q = state.canonicalMode ? '?canonical=true' : '';
-    const resp = await fetch(`/api/v1/audit/run${q}`, {
+    const q = state.canonicalMode ? '&canonical=true' : '';
+    const resp = await fetch(`/api/v1/audit/run?project_id=${state.currentProjectId}${q}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_id: state.currentProjectId })
@@ -993,6 +1022,10 @@ async function runAudit() {
       state.auditData = data.benchmark;
       renderAuditTable();
       const b = data.benchmark;
+      const sideLat = document.getElementById('sidebarLatencyValue');
+      if (sideLat && typeof b.duration_ms === 'number') {
+        sideLat.textContent = `${b.duration_ms}ms`;
+      }
       const allGreen = b.passed === b.total_tests;
       showToast(
         `Compliance audit: ${b.passed} / ${b.total_tests} assertions passed.`,
@@ -1235,15 +1268,36 @@ function initEventListeners() {
     });
   });
 
+  const simValEl = document.getElementById('simQueryValidation');
   elements.simQuerySubmitBtn.addEventListener('click', () => {
     const val = elements.simQueryInput.value.trim();
-    if (val) simulateQuestion(val);
+    if (!val) {
+      if (simValEl) {
+        simValEl.textContent = 'Enter a buyer question before asking.';
+        simValEl.classList.remove('hidden');
+      }
+      return;
+    }
+    if (simValEl) simValEl.classList.add('hidden');
+    simulateQuestion(val);
+  });
+
+  elements.simQueryInput.addEventListener('input', () => {
+    if (simValEl && elements.simQueryInput.value.trim()) simValEl.classList.add('hidden');
   });
 
   elements.simQueryInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const val = elements.simQueryInput.value.trim();
-      if (val) simulateQuestion(val);
+      if (!val) {
+        if (simValEl) {
+          simValEl.textContent = 'Enter a buyer question before asking.';
+          simValEl.classList.remove('hidden');
+        }
+        return;
+      }
+      if (simValEl) simValEl.classList.add('hidden');
+      simulateQuestion(val);
     }
   });
 
@@ -1277,9 +1331,22 @@ function initEventListeners() {
   }
 
   const canonicalModeToggle = document.getElementById('canonicalModeToggle');
+  const canonicalSyncStatus = document.getElementById('canonicalSyncStatus');
   if (canonicalModeToggle) {
     canonicalModeToggle.addEventListener('change', () => {
       state.canonicalMode = canonicalModeToggle.checked;
+      if (canonicalSyncStatus) {
+        canonicalSyncStatus.textContent = state.canonicalMode ? '(Canonical)' : '(Session)';
+        canonicalSyncStatus.className = state.canonicalMode
+          ? 'text-[10px] font-mono text-emerald-700 font-semibold'
+          : 'text-[10px] font-mono text-gray-500';
+      }
+      showToast(
+        state.canonicalMode
+          ? 'Live Webhook Sync ON — reading canonical store.'
+          : 'Live Webhook Sync OFF — using isolated session.',
+        'info'
+      );
       loadProject(state.currentProjectId);
     });
   }
