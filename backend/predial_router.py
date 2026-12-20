@@ -70,7 +70,7 @@ def get_campaign(campaign_id: str):
     conn = pstore.connect()
     try:
         rows = conn.execute(
-            "SELECT receipt_id, campaign_id, phone_masked, decision, rule_code, reason, dial_state, dpdp_notice_required, jurisdiction, created_at FROM dial_decisions WHERE campaign_id = ? ORDER BY created_at DESC LIMIT 50",
+            "SELECT receipt_id, campaign_id, phone_masked, decision, rule_code, reason, dial_state, dpdp_notice_required, jurisdiction, created_at FROM dial_decisions WHERE campaign_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 50",
             (campaign_id,),
         ).fetchall()
         decisions = [dict(r) for r in rows]
@@ -246,7 +246,7 @@ def audit_phone(phone: str):
     conn = pstore.connect()
     try:
         rows = conn.execute(
-            "SELECT receipt_id, campaign_id, decision, rule_code, reason, dial_state, dpdp_notice_required, jurisdiction, created_at FROM dial_decisions WHERE phone_hmac = ? ORDER BY created_at DESC",
+            "SELECT receipt_id, campaign_id, decision, rule_code, reason, dial_state, dpdp_notice_required, jurisdiction, created_at FROM dial_decisions WHERE phone_hmac = ? ORDER BY created_at DESC, rowid DESC",
             (p_hmac,),
         ).fetchall()
         opt = conn.execute(
@@ -273,7 +273,7 @@ def export_campaign(campaign_id: str, format: str = Query("json")):
         rows = [
             dict(r)
             for r in conn.execute(
-                "SELECT receipt_id, campaign_id, entity_id, caller_series, phone_masked, decision, rule_code, reason, dial_state, dpdp_notice_required, jurisdiction, created_at FROM dial_decisions WHERE campaign_id = ? ORDER BY created_at DESC",
+                "SELECT receipt_id, campaign_id, entity_id, caller_series, phone_masked, decision, rule_code, reason, dial_state, dpdp_notice_required, jurisdiction, created_at FROM dial_decisions WHERE campaign_id = ? ORDER BY created_at DESC, rowid DESC",
                 (campaign_id,),
             ).fetchall()
         ]

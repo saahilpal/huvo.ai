@@ -12,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException
+
 from backend.predial_store import PreDialStore, hmac_phone, mask_phone
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -272,11 +274,11 @@ def evaluate_in_tx(
         )
 
     # 5. A2P_UNDECLARED
-    if (not a2p_declared) or (caller_series == "10DIGIT" and call_type == "PROMO"):
+    if (not a2p_declared) or (caller_series == "10DIGIT"):
         return finalize(
             "BLOCK",
             "A2P_UNDECLARED",
-            f"Blocked undeclared A2P or PROMO call on {caller_series} series.",
+            f"Blocked undeclared A2P {call_type} call on {caller_series} series.",
             phone_hmac=p_hmac,
             phone_masked=p_mask,
             jurisdiction=jurisdiction,
@@ -419,6 +421,17 @@ def evaluate_in_tx(
 def evaluate_csv_dry_run(store: PreDialStore, csv_text: str, campaign_id: str = "CMP-GGM-01") -> dict[str, Any]:
     cleaned = csv_text.lstrip("\ufeff")
     reader = csv.DictReader(io.StringIO(cleaned))
+    norm_headers = {h.strip().lower() for h in (reader.fieldnames or []) if h and h.strip()}
+    required_headers = {"phone", "call_time", "consent_type", "proof_ref", "enquiry_at"}
+    missing_headers = sorted(required_headers - norm_headers)
+    if not norm_headers or missing_headers:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Missing required CSV headers: {', '.join(missing_headers)}. "
+                "Required: phone, call_time, consent_type, proof_ref, enquiry_at."
+            ),
+        )
     results: list[dict[str, Any]] = []
     counts = {"ALLOW": 0, "ROUTE_TO_WHATSAPP": 0, "BLOCK": 0}
 

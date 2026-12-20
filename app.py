@@ -115,26 +115,37 @@ def _get_session_store(request: Request, canonical: bool = False, create_if_miss
     with _session_lock:
         cleanup_expired_sessions(SESSION_DIR, _session_stores, MAX_SESSION_STORES, SESSION_TTL_SECONDS)
         db_file = SESSION_DIR / f"{sid}.db"
-        if sid in _session_stores:
-            if db_file.exists():
-                os.utime(db_file, None)
-            _session_stores.move_to_end(sid)
-            return _session_stores[sid]
-        from backend.session_store import SNAPSHOT_COOKIE_NAME, rehydrate_session_store, unseal_session_snapshot
+        from backend.session_store import (
+            SNAPSHOT_COOKIE_NAME,
+            rehydrate_session_store,
+            snapshot_should_rehydrate,
+            unseal_session_snapshot,
+        )
 
         cookie_tok = request.cookies.get(SNAPSHOT_COOKIE_NAME)
         snap = None
-        if not db_file.exists() and cookie_tok:
+        if cookie_tok:
             snap, is_exp = unseal_session_snapshot(cookie_tok, sid, [_session_cookie_secret()])
             if is_exp:
                 snap = None
-        if not create_if_missing and not db_file.exists() and snap is None:
+
+        if sid in _session_stores:
+            s_store = _session_stores[sid]
+            if snap is not None and snapshot_should_rehydrate(s_store, snap):
+                rehydrate_session_store(s_store, snap)
+            if db_file.exists():
+                os.utime(db_file, None)
+            _session_stores.move_to_end(sid)
+            return s_store
+
+        db_existed = db_file.exists()
+        if not create_if_missing and not db_existed and snap is None:
             return store
         SESSION_DIR.mkdir(parents=True, exist_ok=True)
         if len(_session_stores) >= MAX_SESSION_STORES:
             _session_stores.popitem(last=False)
         s_store = TruthStore(db_path=db_file)
-        if snap is not None:
+        if snap is not None and (not db_existed or snapshot_should_rehydrate(s_store, snap)):
             rehydrate_session_store(s_store, snap)
         _session_stores[sid] = s_store
         return s_store
@@ -574,20 +585,28 @@ async def upload_collateral_file(
             source="csv_upload" if parsed.get("file_type") == ".csv" else "recompile",
             actor_masked="upload",
         )
-        return {
-            "status": "success",
-            "message": f"Successfully parsed '{resolved_filename}' and reconciled facts.",
-            "file_parsed": {
-                "filename": parsed["filename"],
-                "file_type": parsed["file_type"],
-                "size_bytes": parsed["size_bytes"],
-                "extractor_used": parsed["extractor_used"],
-            },
-            "extracted_fields": parsed["extracted_fields"],
-            "accepted_changes": parsed["accepted_changes"],
-            "blocked_changes": parsed["blocked_changes"],
-            "project": updated_project,
-        }
+        return _attach_session_cookie(
+            request,
+            JSONResponse(
+                status_code=200,
+                content={
+                    "status": "success",
+                    "message": f"Successfully parsed '{resolved_filename}' and reconciled facts.",
+                    "file_parsed": {
+                        "filename": parsed["filename"],
+                        "file_type": parsed["file_type"],
+                        "size_bytes": parsed["size_bytes"],
+                        "extractor_used": parsed["extractor_used"],
+                    },
+                    "extracted_fields": parsed["extracted_fields"],
+                    "accepted_changes": parsed["accepted_changes"],
+                    "blocked_changes": parsed["blocked_changes"],
+                    "project": updated_project,
+                },
+            ),
+            session_store,
+            False,
+        )
     except FileParseError as e:
         raise HTTPException(
             status_code=e.status_code,

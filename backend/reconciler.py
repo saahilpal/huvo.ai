@@ -87,6 +87,21 @@ class Reconciler:
         whatsapp_delta: WhatsAppExtraction = sources["whatsapp_delta"]
         whatsapp_text = sources["whatsapp_text"]
 
+        if whatsapp_delta.statutory_override_attempted and base_state is not None:
+            unchanged = dict(base_state)
+            unchanged.update(
+                {
+                    "changes_detected": False,
+                    "invalid_bsp_rate": None,
+                    "needs_review": False,
+                    "statutory_override_blocked": True,
+                    "statutory_warning": whatsapp_delta.statutory_warning,
+                    "extractor_used": whatsapp_delta.extractor_used,
+                    "extraction_ms": whatsapp_delta.extraction_ms,
+                }
+            )
+            return unchanged
+
         reconciliation_diffs: list[dict[str, Any]] = []
         negative_constraints: list[dict[str, Any]] = []
 
@@ -136,7 +151,9 @@ class Reconciler:
         # 2. Statutory Completion Date Resolution (RERA ALWAYS WINS)
         rera_completion = rera.get("sanctioned_completion_date", "2028-12-31")
         brochure_possession = (
-            "Diwali 2026" if "Diwali 2026" in brochure else ("December 2025" if "December 2025" in brochure else "N/A")
+            "Diwali 2026"
+            if "Diwali 2026" in brochure
+            else ("December 2025 (Expired Marketing Claim)" if "December 2025" in brochure else "N/A")
         )
 
         reconciliation_diffs.append(
@@ -202,10 +219,19 @@ class Reconciler:
 
         if whatsapp_delta.withdrawn_schemes:
             for s in whatsapp_delta.withdrawn_schemes:
+                clean_s = s.strip()
+                if clean_s.upper().startswith("DO NOT"):
+                    rule_text = clean_s
+                elif "discount" in clean_s.lower():
+                    rule_text = "DO NOT offer unapproved discounts or subvention schemes."
+                elif "subvention" in clean_s.lower():
+                    rule_text = "DO NOT offer subvention schemes (all schemes withdrawn)."
+                else:
+                    rule_text = f"DO NOT offer {clean_s}."
                 negative_constraints.append(
                     {
                         "constraint_type": "COMMERCIAL_WITHDRAWAL",
-                        "rule_text": f"DO NOT offer subvention schemes: {s}",
+                        "rule_text": rule_text,
                         "legal_reference": "Developer Commercial Directive & RBI Circular on Builder Subvention",
                         "active": True,
                     }

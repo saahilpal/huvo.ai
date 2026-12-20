@@ -215,9 +215,16 @@ function updatePresetButtons(projectId) {
   if (elements.presetHike2Btn) elements.presetHike2Btn.textContent = preset.hike2BtnText;
 }
 
+function formatIndianRupeesInText(val) {
+  return String(val).replace(/₹\s*(\d+(?:\.\d+)?)/g, (_, num) => {
+    const n = Number(num);
+    return Number.isFinite(n) ? `₹${n.toLocaleString('en-IN')}` : `₹${num}`;
+  });
+}
+
 function mapValueString(val) {
   if (val === null || val === undefined) return '';
-  return String(val).replace(/UNAVAILABLE_BY_LAW/g, 'Not Saleable (RERA)');
+  return formatIndianRupeesInText(String(val).replace(/UNAVAILABLE_BY_LAW/g, 'Not Saleable (RERA)'));
 }
 
 /**
@@ -447,8 +454,10 @@ async function loadProject(projectId, opts = {}) {
     // Update Preset Buttons to match project
     updatePresetButtons(projectId);
 
-    // Reset timestamp and extractor pill on project switch
+    // Reset timestamp, sidebar latency, and extractor pill on project switch
     elements.updateTimestampText.textContent = 'Last Applied: None';
+    const sideLatReset = document.getElementById('sidebarLatencyValue');
+    if (sideLatReset) sideLatReset.textContent = '--';
     updateExtractorPill('regex_fallback', null);
 
     // Reset Upload Summary card on project switch
@@ -770,7 +779,7 @@ async function applyPriceUpdate() {
 
       // Update applied timestamp only when facts were modified
       const now = new Date();
-      elements.updateTimestampText.textContent = `Last Applied: ${now.toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit', second:'2-digit'})}`;
+      elements.updateTimestampText.textContent = `Last Applied: ${now.toLocaleTimeString('en-IN', {hour: '2-digit', minute:'2-digit', second:'2-digit', hour12: true}).toUpperCase()}`;
     }
 
     // Update Extractor status badge & sidebar latency
@@ -1269,9 +1278,9 @@ function initEventListeners() {
         state.selectedAuditCategory = cat;
         elements.auditCategoryPills.querySelectorAll('.audit-filter-btn').forEach((b) => {
           if (b.getAttribute('data-category') === cat) {
-            b.className = 'audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-900 text-white';
+            b.className = 'audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-900 text-white';
           } else {
-            b.className = 'audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200';
+            b.className = 'audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200';
           }
         });
         renderAuditTable();
@@ -1388,7 +1397,7 @@ function formatEpochTime(epochSec) {
   if (!epochSec) return '—';
   const d = new Date(Number(epochSec) * 1000);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase();
 }
 
 async function loadWebhookAndHistoryFeed(projectId) {
@@ -1425,7 +1434,7 @@ async function loadWebhookAndHistoryFeed(projectId) {
         bspBadge.textContent = bsp != null ? `${projLabel} · BSP: ₹${Number(bsp).toLocaleString('en-IN')}/sq ft` : `${projLabel} · BSP: —`;
       }
       if (lastUpdatedEl) {
-        lastUpdatedEl.textContent = `Updated: ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+        lastUpdatedEl.textContent = `Updated: ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase()}`;
       }
 
       eventsList.innerHTML = '';
@@ -1488,11 +1497,22 @@ async function loadWebhookAndHistoryFeed(projectId) {
         tr.appendChild(td);
         historyBody.appendChild(tr);
       } else {
+        const latestNonSeed = items.find((h) => h.source && h.source !== 'seed');
+        if (latestNonSeed && elements.updateTimestampText) {
+          elements.updateTimestampText.textContent = `Last Applied: ${formatEpochTime(latestNonSeed.created_at)}`;
+        }
         items.forEach((h) => {
           const tr = document.createElement('tr');
-          const unitLabel = h.unit_type ? `${h.unit_type} · ${h.field_name}` : h.field_name;
+          const prettyField = h.field_name === 'active_bsp_rate_sqft' ? 'Base Sale Price (BSP)' : h.field_name;
+          const unitLabel = h.unit_type && h.unit_type !== 'ALL' ? `${h.unit_type} · ${prettyField}` : prettyField;
           tr.appendChild(createEl('td', 'px-2.5 py-2 font-medium text-gray-900', unitLabel));
-          const changeText = h.old_value_dec ? `₹${h.old_value_dec} -> ₹${h.new_value_dec}` : `₹${h.new_value_dec}`;
+          const oldNum = Number(h.old_value_dec);
+          const newNum = Number(h.new_value_dec);
+          const oldFmt = Number.isFinite(oldNum) ? `₹${oldNum.toLocaleString('en-IN')}` : `₹${h.old_value_dec}`;
+          const newFmt = Number.isFinite(newNum) ? `₹${newNum.toLocaleString('en-IN')}` : `₹${h.new_value_dec}`;
+          const changeText = (h.source === 'seed' || oldNum === 0 || !h.old_value_dec)
+            ? `Initial seed · ${newFmt}`
+            : `${oldFmt} -> ${newFmt}`;
           tr.appendChild(createEl('td', 'px-2.5 py-2 tabular-nums text-gray-700 whitespace-nowrap', changeText));
           tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-600 whitespace-nowrap', `${h.source} (v${h.project_version})`));
           tr.appendChild(createEl('td', 'px-2.5 py-2 text-[11px] text-gray-600 whitespace-nowrap', formatEpochTime(h.created_at)));

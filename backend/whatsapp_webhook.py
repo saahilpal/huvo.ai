@@ -791,7 +791,6 @@ def _build_main_menu_outbound(to_e164: str, project_id: str, project_name: str |
         header="Huvo Fact Engine",
         body=f"Active project: {display_name}\nChoose an action or type a command (e.g. 'BSP 8900').",
         button_label="Open Menu",
-        footer="RERA-guarded · Deterministic",
         sections=[
             {
                 "title": "Builder Actions",
@@ -1184,8 +1183,8 @@ def _process_single_message(
 
         if inter_id == "menu:pending":
             pend_rows = conn.execute(
-                "SELECT * FROM whatsapp_pending_actions WHERE sender_e164 = ? AND status = 'PENDING' ORDER BY created_at DESC",
-                (sender_e164,),
+                "SELECT * FROM whatsapp_pending_actions WHERE sender_e164 = ? AND project_id = ? AND status = 'PENDING' ORDER BY created_at DESC",
+                (sender_e164, project_id),
             ).fetchall()
             if not pend_rows:
                 return finish(
@@ -1404,8 +1403,8 @@ def _process_single_message(
 
         if inter_id == "action:confirm":
             pending_rows = conn.execute(
-                "SELECT * FROM whatsapp_pending_actions WHERE sender_e164 = ? AND status = 'PENDING' ORDER BY created_at DESC",
-                (sender_e164,),
+                "SELECT * FROM whatsapp_pending_actions WHERE sender_e164 = ? AND project_id = ? AND status = 'PENDING' ORDER BY created_at DESC",
+                (sender_e164, project_id),
             ).fetchall()
             if not pending_rows:
                 return finish(
@@ -1441,8 +1440,8 @@ def _process_single_message(
                 "SELECT active_bsp_rate_sqft, version FROM projects WHERE project_id = ?", (project_id,)
             ).fetchone()
             pend_cnt = conn.execute(
-                "SELECT COUNT(*) AS cnt FROM whatsapp_pending_actions WHERE sender_e164 = ? AND status = 'PENDING'",
-                (sender_e164,),
+                "SELECT COUNT(*) AS cnt FROM whatsapp_pending_actions WHERE sender_e164 = ? AND project_id = ? AND status = 'PENDING'",
+                (sender_e164, project_id),
             ).fetchone()["cnt"]
             bsp_now = proj_row["active_bsp_rate_sqft"] if proj_row else 0
             status_msg = f"{proj_name}: Active BSP ₹{bsp_now:,}/sq ft (v{proj_row['version'] if proj_row else 1}). Pending confirmations: {pend_cnt}."
@@ -1463,13 +1462,13 @@ def _process_single_message(
             parts = norm_text.split()
             if len(parts) > 1 and parts[0].upper() == "CANCEL":
                 c_res = conn.execute(
-                    "UPDATE whatsapp_pending_actions SET status = 'CANCELLED', resolved_at = ? WHERE sender_e164 = ? AND confirm_code = ? AND status = 'PENDING'",
-                    (now, sender_e164, parts[1]),
+                    "UPDATE whatsapp_pending_actions SET status = 'CANCELLED', resolved_at = ? WHERE sender_e164 = ? AND project_id = ? AND confirm_code = ? AND status = 'PENDING'",
+                    (now, sender_e164, project_id, parts[1]),
                 )
             else:
                 c_res = conn.execute(
-                    "UPDATE whatsapp_pending_actions SET status = 'CANCELLED', resolved_at = ? WHERE sender_e164 = ? AND status = 'PENDING'",
-                    (now, sender_e164),
+                    "UPDATE whatsapp_pending_actions SET status = 'CANCELLED', resolved_at = ? WHERE sender_e164 = ? AND project_id = ? AND status = 'PENDING'",
+                    (now, sender_e164, project_id),
                 )
             if c_res.rowcount > 0:
                 return finish(
@@ -1497,8 +1496,8 @@ def _process_single_message(
         if not (wiz_row and wiz_row["step"] == "ENTER_VALUE"):
             has_pending_actions = bool(
                 conn.execute(
-                    "SELECT 1 FROM whatsapp_pending_actions WHERE sender_e164 = ? AND status = 'PENDING' LIMIT 1",
-                    (sender_e164,),
+                    "SELECT 1 FROM whatsapp_pending_actions WHERE sender_e164 = ? AND project_id = ? AND status = 'PENDING' LIMIT 1",
+                    (sender_e164, project_id),
                 ).fetchone()
             )
         m_pin_only = (
@@ -1509,8 +1508,8 @@ def _process_single_message(
         if m_conf or m_pin_only:
             code_arg = m_pin_only.group(1) if m_pin_only else m_conf.group(1)  # type: ignore[union-attr]
             pending_rows = conn.execute(
-                "SELECT * FROM whatsapp_pending_actions WHERE sender_e164 = ? AND status = 'PENDING' ORDER BY created_at DESC",
-                (sender_e164,),
+                "SELECT * FROM whatsapp_pending_actions WHERE sender_e164 = ? AND project_id = ? AND status = 'PENDING' ORDER BY created_at DESC",
+                (sender_e164, project_id),
             ).fetchall()
             if not pending_rows:
                 _clear_wizard()
@@ -2293,10 +2292,16 @@ def list_whatsapp_webhook_events(
             """,
             (limit,),
         ).fetchall()
-        pend_rows = conn.execute(
-            "SELECT action_id, sender_e164, project_id, field_name, old_value_dec, new_value_dec, is_fat_finger, attempts, status, created_at, expires_at FROM whatsapp_pending_actions ORDER BY created_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if project_id:
+            pend_rows = conn.execute(
+                "SELECT action_id, sender_e164, project_id, field_name, old_value_dec, new_value_dec, is_fat_finger, attempts, status, created_at, expires_at FROM whatsapp_pending_actions WHERE project_id = ? ORDER BY created_at DESC LIMIT ?",
+                (target_project_id, limit),
+            ).fetchall()
+        else:
+            pend_rows = conn.execute(
+                "SELECT action_id, sender_e164, project_id, field_name, old_value_dec, new_value_dec, is_fat_finger, attempts, status, created_at, expires_at FROM whatsapp_pending_actions ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
         hist_rows = conn.execute(
             "SELECT history_id, project_id, unit_type, field_name, old_value_dec, new_value_dec, source, actor_masked, confirm_code, message_id, project_version, created_at FROM price_history ORDER BY project_version DESC, created_at DESC LIMIT ?",
             (limit,),

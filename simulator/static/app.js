@@ -160,6 +160,10 @@
     threadEl.innerHTML = '<div class="day-pill">Today</div>';
     const chat = chatsState[activeProjectId];
     const entries = (chat && Array.isArray(chat.messages)) ? chat.messages : [];
+    if (entries.length > 1 && entries[0].ts && entries[1].ts && entries[0].ts > entries[1].ts) {
+      entries[0].ts = entries[1].ts;
+      saveChatsState();
+    }
     entries.forEach((entry, idx) => {
       if (entry.role === 'user') {
         const out = appendUserBubble(entry.text || '', entry.ts, true);
@@ -173,7 +177,7 @@
         }
       }
     });
-    scrollThreadToBottom();
+    scrollThreadToBottom(true);
   }
 
   function switchActiveChat(projectId) {
@@ -266,7 +270,15 @@
     return svg;
   }
 
-  function scrollThreadToBottom() {
+  function scrollThreadToBottom(immediate) {
+    if (!threadEl) return;
+    if (immediate) {
+      threadEl.scrollTop = threadEl.scrollHeight;
+      requestAnimationFrame(() => {
+        threadEl.scrollTop = threadEl.scrollHeight;
+      });
+      return;
+    }
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     requestAnimationFrame(() => {
       threadEl.scrollTo({
@@ -599,11 +611,12 @@
         session_id: sessionId || null,
       }),
     });
-    if (switchResp.ok) {
-      const switchData = await switchResp.json().catch(() => ({}));
-      if (switchData.session_id) setSessionId(switchData.session_id);
-      lastSyncedProjectId = activeProjectId;
+    if (!switchResp.ok) {
+      throw new Error('Could not switch active project.');
     }
+    const switchData = await switchResp.json().catch(() => ({}));
+    if (switchData.session_id) setSessionId(switchData.session_id);
+    lastSyncedProjectId = activeProjectId;
   }
 
   async function dispatchPayload(payload, displayText, sourceCard) {

@@ -500,9 +500,10 @@ class TruthStore:
         if cost_sheet_overrides:
             reconciled["changes_detected"] = True
 
-        # Only persist to SQLite if valid changes occurred or statutory block was recorded (never on needs_review)
+        # Only persist to SQLite if valid changes occurred (never on statutory block, invalid rate, or needs_review)
         if (
-            (reconciled.get("changes_detected") or reconciled.get("statutory_override_blocked"))
+            reconciled.get("changes_detected")
+            and not reconciled.get("statutory_override_blocked")
             and not reconciled.get("invalid_bsp_rate")
             and not reconciled.get("needs_review")
         ):

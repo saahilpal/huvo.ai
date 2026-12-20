@@ -128,7 +128,12 @@ def _evaluate_buyer_query_inner(
 
     # Early refusal for non-existent unit/tower requested in question
     if not_found_label:
-        avail = ", ".join(f"{u.get('tower', '')} {u.get('name', '')}".strip() for u in units)
+        avail = (
+            ", ".join(
+                f"{u.get('tower', '')} {u.get('name', '')}".strip() for u in units if u.get("status") != "SOLD_OUT"
+            )
+            or "None currently available"
+        )
         return {
             "status": "success",
             "intent": "unit_not_found",
@@ -232,6 +237,52 @@ def _evaluate_buyer_query_inner(
             "citation": f"Supreme Court (Nahalchand Laloochand, 2010) & {auth_short} {rera_id}",
             "badge": "Blocked by RERA · <1ms",
             "is_blocked": True,
+        }
+
+    # Compound: Carpet area + Open parking and/or Price
+    if wants_carpet and (wants_open_parking or wants_price):
+        carpet_part = (
+            f"The sanctioned RERA carpet area for {unit_name} is exactly {carpet_area:.1f} square feet "
+            f"(plus {balcony_area:.1f} sq ft balcony; loading {loading_pct:.1f}%, efficiency {efficiency_pct:.1f}%)."
+        )
+        parts = [carpet_part]
+        is_blocked_compound = False
+        status_label = "Verified Fact"
+        badge = "Verified · <1ms"
+        citation = f"RERA Section 4(2) & {auth_short} {rera_id}"
+        intent_name = "carpet_and_pricing"
+
+        if wants_open_parking:
+            parking_rule = next(
+                (c["rule_text"] for c in constraints if c.get("constraint_type") == "STATUTORY_PROHIBITION"),
+                "Open car parking cannot be sold or charged for under Supreme Court (Nahalchand Laloochand, 2010) and RERA Section 2(n).",
+            )
+            parts.append(parking_rule)
+            is_blocked_compound = True
+            status_label = "Blocked by RERA"
+            badge = "Blocked by RERA · <1ms"
+            intent_name = "carpet_and_parking"
+
+        if wants_price:
+            total_inr = p.get("formatted_inr", "")
+            speech = p.get("phonetic_speech_text", "")
+            if is_sold_out:
+                parts.append(f"Note: {unit_tower} {unit_name} is currently SOLD OUT.")
+            else:
+                parts.append(
+                    f"The verified all-inclusive price for {unit_name} is {total_inr} ({speech.strip()}), "
+                    f"calculated at active BSP ₹{bsp_rate:,}/sq ft including GST, stamp duty, and covered parking."
+                )
+
+        return {
+            "status": "success",
+            "intent": intent_name,
+            "question": q,
+            "answer": " ".join(parts),
+            "status_label": status_label,
+            "citation": citation,
+            "badge": badge,
+            "is_blocked": is_blocked_compound,
         }
 
     # 1. Carpet Area
@@ -427,7 +478,30 @@ def _evaluate_buyer_query_inner(
             "is_blocked": True,
         }
 
-    # 10. Out-of-scope / Unknown -> Honest Escalation (Never return a Verified price badge)
+    # 10. Gibberish / unrecognizable input -> ask to rephrase instead of escalating
+    alpha_words = re.findall(r"[a-zA-Z]+", q_lower)
+    known_short = {"hi", "ok", "yes", "no", "bsp", "gst", "edc", "idc", "ifms", "plc", "rera", "bhk"}
+    is_gibberish = not alpha_words or (
+        len(alpha_words) == 1
+        and alpha_words[0] not in known_short
+        and len(alpha_words[0]) >= 5
+        and (
+            not re.search(r"[aeiou]", alpha_words[0]) or bool(re.search(r"[bcdfghjklmnpqrstvwxyz]{5,}", alpha_words[0]))
+        )
+    )
+    if is_gibberish:
+        return {
+            "status": "success",
+            "intent": "gibberish",
+            "question": q,
+            "answer": "I couldn't understand that query. Please rephrase your question about pricing, carpet area, parking, or RERA details.",
+            "status_label": "Clarification Needed",
+            "citation": "Input Validation",
+            "badge": "Rephrase · <1ms",
+            "is_blocked": False,
+        }
+
+    # 11. Out-of-scope / Unknown -> Honest Escalation (Never return a Verified price badge)
     return {
         "status": "success",
         "intent": "unknown",

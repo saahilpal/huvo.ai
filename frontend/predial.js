@@ -23,8 +23,21 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       return span;
     }
 
-    function renderDecisions(rows, title = 'Live Decisions') {
+    let callbackReceiptManuallyEdited = false;
+    const cbReceiptEl = document.getElementById('callbackReceiptInput');
+    if (cbReceiptEl) {
+      cbReceiptEl.addEventListener('input', () => {
+        callbackReceiptManuallyEdited = true;
+      });
+    }
+
+    function renderDecisions(rows, title = 'Live Decisions', opts = {}) {
       document.getElementById('tableTitle').textContent = title;
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const exportJsonBtn = document.getElementById('exportJsonBtn');
+      const hasRows = Array.isArray(rows) && rows.length > 0;
+      if (exportCsvBtn) exportCsvBtn.disabled = !hasRows;
+      if (exportJsonBtn) exportJsonBtn.disabled = !hasRows;
       let a = 0, w = 0, b = 0;
       rows.forEach((r) => {
         if (r.decision === 'ALLOW') a++;
@@ -57,9 +70,9 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
         const tdRule = document.createElement('td');
         tdRule.appendChild(makePill(r.decision, r.rule_code));
         if (r.decision === 'ALLOW' && r.dpdp_notice_required) {
+          tdRule.appendChild(document.createTextNode(' '));
           const dpdp = document.createElement('span');
           dpdp.className = 'pill';
-          dpdp.style.marginLeft = '4px';
           dpdp.textContent = 'DPDP Notice';
           tdRule.appendChild(dpdp);
         }
@@ -76,12 +89,12 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       });
 
       const firstAllow = rows.find((r) => r.decision === 'ALLOW' && !r.dry_run);
-      if (firstAllow) {
-        document.getElementById('callbackReceiptInput').value = firstAllow.receipt_id;
+      if (firstAllow && !opts.preserveReceiptInput && !callbackReceiptManuallyEdited && cbReceiptEl && !cbReceiptEl.value.trim()) {
+        cbReceiptEl.value = firstAllow.receipt_id;
       }
     }
 
-    async function refreshLive() {
+    async function refreshLive(opts = {}) {
       const resp = await fetch(`/api/v1/campaigns/${CAMPAIGN_ID}`);
       if (!resp.ok) return;
       const data = await resp.json();
@@ -89,16 +102,25 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       document.getElementById('entityLabel').textContent = `Entity: ${c.entity_name} (${c.entity_id})`;
       const cbPill = document.getElementById('cbPill');
       const cnt = c.rolling_10d_unique_complaints || 0;
+      const cmpStatusEl = document.getElementById('complaintStatus');
       if (c.cb_status === 'PAUSED') {
         cbPill.className = 'pill red';
         cbPill.textContent = `PAUSED · ${cnt}/3`;
         document.getElementById('resumeBtn').classList.remove('hidden');
+        if (cmpStatusEl) {
+          cmpStatusEl.textContent = `${cnt} unique complaints in 10 days — campaign paused`;
+        }
       } else {
         cbPill.className = 'pill green';
         cbPill.textContent = `GREEN · ${cnt}/3`;
         document.getElementById('resumeBtn').classList.add('hidden');
+        if (cmpStatusEl) {
+          cmpStatusEl.textContent = cnt === 0
+            ? '0 active complaints — breaker ready'
+            : `${cnt} unique complaints in 10 days — active`;
+        }
       }
-      renderDecisions(data.decisions || [], 'Live Decisions');
+      renderDecisions(data.decisions || [], 'Live Decisions', opts);
     }
 
     document.getElementById('tabSingleBtn').addEventListener('click', () => {
@@ -149,7 +171,11 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       });
       const data = await resp.json();
       st.textContent = `${data.decision} (${data.rule_code}) — ${data.receipt_id || data.detail}`;
-      await refreshLive();
+      if (data.decision === 'ALLOW' && data.receipt_id && cbReceiptEl) {
+        cbReceiptEl.value = data.receipt_id;
+        callbackReceiptManuallyEdited = false;
+      }
+      await refreshLive({ preserveReceiptInput: true });
     });
 
     document.getElementById('loadMessyCsvBtn').addEventListener('click', () => {
@@ -180,7 +206,12 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ csv_text: csvText, campaign_id: CAMPAIGN_ID }),
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        st.className = 'status-msg err';
+        st.textContent = data.detail || data.message || `Invalid CSV (HTTP ${resp.status}).`;
+        return;
+      }
       lastDryRunResults = data.results || [];
       st.textContent = `Dry-run complete (${lastDryRunResults.length} rows; DB unchanged).`;
       renderDecisions(lastDryRunResults, 'CSV Dry-Run Preview (Not Saved)');
@@ -202,7 +233,7 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       const data = await resp.json();
       st.className = resp.ok ? 'status-msg' : 'status-msg err';
       st.textContent = resp.ok ? `${data.receipt_id} -> ${data.dial_state}` : (data.detail || 'Error');
-      await refreshLive();
+      await refreshLive({ preserveReceiptInput: true });
     }
     document.getElementById('cbPlacedBtn').addEventListener('click', () => sendCallback('PLACED'));
     document.getElementById('cbFailedBtn').addEventListener('click', () => sendCallback('FAILED'));
@@ -231,7 +262,7 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       });
       const data = await resp.json();
       st.className = resp.ok ? 'status-msg' : 'status-msg err';
-      st.textContent = resp.ok ? `10d unique complaints: ${data.unique_10d_complaints} (tripped=${data.cb_tripped})` : (data.detail || 'Error');
+      st.textContent = resp.ok ? `${data.unique_10d_complaints} unique complaints in 10 days — ${data.cb_tripped ? 'breaker tripped' : 'active'}` : (data.detail || 'Error');
       complaintSeq++;
       input.value = `+9198111100${String(complaintSeq).padStart(2, '0')}`;
       await refreshLive();
@@ -246,6 +277,7 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       await fetch('/api/v1/demo/reset', { method: 'POST' });
       complaintSeq = 1;
       lastDryRunResults = null;
+      callbackReceiptManuallyEdited = false;
       initDefaults();
       document.getElementById('phoneInput').value = '+919876543210';
       document.getElementById('proofRefInput').value = '99acres-lead-101';
@@ -266,6 +298,13 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       document.body.appendChild(a);
       a.click();
       a.remove();
+      const exSt = document.getElementById('exportStatus');
+      if (exSt) {
+        exSt.textContent = `Downloaded ${filename}`;
+        setTimeout(() => {
+          if (exSt.textContent === `Downloaded ${filename}`) exSt.textContent = '';
+        }, 3000);
+      }
     }
     document.getElementById('exportCsvBtn').addEventListener('click', () => {
       triggerDownload(`/api/v1/campaigns/${CAMPAIGN_ID}/export?format=csv`, `${CAMPAIGN_ID}_decisions.csv`);

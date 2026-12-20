@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PreDial Gate — Outbound Compliance Engine</title>
+  <title>Pre-Dial Gate — Outbound Compliance Engine</title>
   <style>
     :root {
       --bg: #f6f6f4;
@@ -92,7 +92,8 @@
       font-family: var(--sans);
       font-size: 12px;
       font-weight: 600;
-      padding: 7px 12px;
+      min-height: 36px;
+      padding: 8px 14px;
       border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -111,6 +112,7 @@
     label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
     input, select, textarea {
       width: 100%;
+      min-height: 36px;
       padding: 7px 9px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -154,10 +156,13 @@
 </head>
 <body>
   <header class="topbar">
-    <div style="display:flex;align-items:center;gap:12px;">
-      <a href="/" class="pill" style="text-decoration:none;color:var(--text);">← Fact Engine</a>
-      <span class="brand">PreDial Gate</span>
-      <span id="entityLabel" class="pill">Entity: Apex Realty Pvt Ltd (ENT-APEX)</span>
+    <div style="display:flex;flex-direction:column;gap:2px;">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <a href="/" class="pill" style="text-decoration:none;color:var(--text);min-height:36px;">← Fact Engine</a>
+        <span class="brand">Pre-Dial Gate</span>
+        <span id="entityLabel" class="pill">Entity: Apex Realty Pvt Ltd (ENT-APEX)</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);">Deterministic TRAI 1600/140, DPDP consent, and circuit-breaker gate · Unofficial prototype — not affiliated with Huvo AI.</div>
     </div>
     <div class="meta-row">
       <label for="callerSeriesSelect" style="margin:0;">Series</label>
@@ -188,9 +193,9 @@
           <div class="field">
             <label for="consentTypeSelect">Consent Type</label>
             <select id="consentTypeSelect">
-              <option value="ENQUIRY_7D">ENQUIRY_7D (168h)</option>
-              <option value="RENEWED_7D">RENEWED_7D (168h)</option>
-              <option value="EXISTING_CUSTOMER">EXISTING_CUSTOMER</option>
+              <option value="ENQUIRY_7D">Web Enquiry (within 7 days)</option>
+              <option value="RENEWED_7D">Renewed Consent (within 7 days)</option>
+              <option value="EXISTING_CUSTOMER">Existing Customer</option>
             </select>
           </div>
           <div class="field">
@@ -250,10 +255,13 @@
       </div>
 
       <div class="toolbar">
-        <strong id="tableTitle">Live Decisions</strong>
+        <div>
+          <strong id="tableTitle">Live Decisions</strong>
+          <div id="exportStatus" class="status-msg" style="margin-top:2px;"></div>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="exportCsvBtn" type="button">Export Clean CSV</button>
-          <button id="exportJsonBtn" type="button">Export Dispute JSON</button>
+          <button id="exportCsvBtn" type="button" disabled>Export Clean CSV</button>
+          <button id="exportJsonBtn" type="button" disabled>Export Dispute JSON</button>
         </div>
       </div>
 
@@ -289,7 +297,7 @@
     </div>
 
     <div class="card">
-      <label for="optOutPhoneInput">Log Opt-Out (HMAC-SHA256)</label>
+      <label for="optOutPhoneInput">Log Opt-Out (Hashed Suppression)</label>
       <div class="field">
         <input id="optOutPhoneInput" type="text" value="+919876543210" />
       </div>

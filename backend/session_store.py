@@ -232,9 +232,41 @@ def export_session_snapshot(store: TruthStore, session_id: str) -> dict[str, Any
     }
 
 
+def snapshot_should_rehydrate(store: TruthStore, snapshot: dict[str, Any]) -> bool:
+    """Return True if the signed snapshot is strictly newer than the local session DB."""
+    conn = _get_db_conn(store.db_path)
+    try:
+        local_rows = {
+            r["project_id"]: (int(r["version"] or 1), float(r["updated_at"] or 0.0))
+            for r in conn.execute("SELECT project_id, version, updated_at FROM projects").fetchall()
+        }
+        for p in snapshot.get("projects", []):
+            pid = p.get("project_id")
+            if not pid or pid not in local_rows:
+                return True
+            local_ver, local_ts = local_rows[pid]
+            snap_ver = int(p.get("version") or 1)
+            snap_ts = float(p.get("updated_at") or 0.0)
+            if snap_ver > local_ver:
+                return True
+            if snap_ver == 1 and local_ver > 1 and snap_ts > local_ts:
+                return True
+            if snap_ver == local_ver and snap_ts > local_ts + 0.001:
+                return True
+        return False
+    finally:
+        conn.close()
+
+
 def rehydrate_session_store(store: TruthStore, snapshot: dict[str, Any]) -> None:
     """Rehydrate a fresh SQLite TruthStore from a verified cold-start snapshot."""
     ensure_webhook_schema(store.db_path)
+    snap_hist_projects = {h.get("project_id") for h in snapshot.get("price_history", []) if h.get("source") != "seed"}
+    for p in snapshot.get("projects", []):
+        if int(p.get("version") or 1) == 1 and p.get("project_id") not in snap_hist_projects:
+            local_proj = store.get_project(p["project_id"])
+            if local_proj and int(local_proj.get("version") or 1) > 1:
+                store.reset_project(p["project_id"])
     conn = _get_db_conn(store.db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")

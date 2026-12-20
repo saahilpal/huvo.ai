@@ -59,9 +59,10 @@ def test_policy_refusal_separated_from_unrecognized_text():
         assert disc["answer"] != UNKNOWN_ANSWER
 
         gib = evaluate_buyer_query(proj, "asdfghjkl")
-        assert gib["intent"] == "unknown"
+        assert gib["intent"] == "gibberish"
+        assert "rephrase" in gib["answer"].lower()
         assert gib["is_blocked"] is False
-        assert gib["answer"] == UNKNOWN_ANSWER
+        assert gib["answer"] != UNKNOWN_ANSWER
 
 
 def test_simulator_staged_pin_includes_demo_label(monkeypatch):
@@ -158,6 +159,7 @@ def test_noop_bsp_returns_no_change_and_200k_max_bound(monkeypatch):
 
     with tempfile.TemporaryDirectory() as tmp:
         import backend.whatsapp_webhook as wh
+
         test_store = TruthStore(db_path=Path(tmp) / "facts.db")
         monkeypatch.setattr(wh, "_store_getter", lambda: test_store)
         client = TestClient(app)

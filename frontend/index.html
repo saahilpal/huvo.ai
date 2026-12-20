@@ -105,7 +105,7 @@
   <div class="flex flex-1 overflow-hidden relative">
 
     <!-- ==================== SIDEBAR (240px) ==================== -->
-    <aside id="sidebar" class="w-60 bg-white border-r border-gray-200 flex flex-col justify-between shrink-0 transition-transform duration-200 z-10 -translate-x-full md:translate-x-0 absolute md:relative h-full">
+    <aside id="sidebar" class="w-64 bg-white border-r border-gray-200 flex flex-col justify-between shrink-0 transition-transform duration-200 z-10 -translate-x-full md:translate-x-0 absolute md:relative h-full">
       <div class="p-4 space-y-6 overflow-y-auto">
         <!-- Projects Section -->
         <div>
@@ -113,12 +113,12 @@
             Target Project
           </div>
           <nav class="space-y-1" id="projectList" aria-label="Target projects">
-            <button data-project-id="PRJ-GGM-79" class="project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between bg-gray-900 text-white">
-              <span class="truncate">Sector 79 Heights — Gurugram</span>
+            <button data-project-id="PRJ-GGM-79" class="project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between gap-2 bg-gray-900 text-white">
+              <span class="leading-snug">Sector 79 Heights — Gurugram</span>
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
             </button>
-            <button data-project-id="PRJ-NOI-150" class="project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between text-gray-600 hover:bg-gray-100 hover:text-gray-900">
-              <span class="truncate">Green Meadows — Sector 150, Noida</span>
+            <button data-project-id="PRJ-NOI-150" class="project-tab-btn w-full text-left px-2.5 py-2 rounded-md text-xs font-medium transition-colors flex items-center justify-between gap-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+              <span class="leading-snug">Green Meadows — Sector 150, Noida</span>
               <span class="w-1.5 h-1.5 rounded-full bg-gray-300 shrink-0"></span>
             </button>
           </nav>
@@ -446,7 +446,7 @@
                   <th class="py-2.5 px-3 w-[105px] text-[11px]">Brochure Claim</th>
                   <th class="py-2.5 px-3 w-[105px] text-[11px]">Cost Sheet</th>
                   <th class="py-2.5 px-3 w-[125px] text-[11px]">Directive / RERA</th>
-                  <th class="py-2.5 px-3 w-[135px] text-[11px]">Resolved Ground-Truth</th>
+                  <th class="py-2.5 px-3 w-[160px] whitespace-nowrap text-[11px]">Resolved Ground-Truth</th>
                   <th class="py-2.5 px-3 text-[11px]">Authority Rule</th>
                 </tr>
               </thead>
@@ -794,22 +794,22 @@
 
           <!-- Category Filter Pills -->
           <div class="flex flex-wrap items-center gap-1.5" id="auditCategoryPills">
-            <button type="button" data-category="ALL" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-900 text-white">
+            <button type="button" data-category="ALL" class="audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-900 text-white">
               All (20)
             </button>
-            <button type="button" data-category="Carpet Area & Loading" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+            <button type="button" data-category="Carpet Area & Loading" class="audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
               Carpet Area (4)
             </button>
-            <button type="button" data-category="All-Inclusive Pricing" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+            <button type="button" data-category="All-Inclusive Pricing" class="audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
               Pricing & Taxes (4)
             </button>
-            <button type="button" data-category="Dynamic WhatsApp & Inventory" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+            <button type="button" data-category="Dynamic WhatsApp & Inventory" class="audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
               Inventory & Schemes (4)
             </button>
-            <button type="button" data-category="Parking Legality" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+            <button type="button" data-category="Parking Legality" class="audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
               Parking (4)
             </button>
-            <button type="button" data-category="RERA Handover & Compliance" class="audit-filter-btn px-2.5 py-1 text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
+            <button type="button" data-category="RERA Handover & Compliance" class="audit-filter-btn px-3 min-h-[36px] py-1.5 inline-flex items-center text-xs font-medium rounded transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200">
               RERA & Handover (4)
             </button>
           </div>
