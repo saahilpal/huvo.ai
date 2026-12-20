@@ -61,9 +61,7 @@ class AuditRunner:
             (u for u in units if "3bhk" in u.get("name", "").lower()),
             units[0] if units else {},
         )
-        secondary = next(
-            (u for u in units if u.get("unit_id") != primary.get("unit_id")), primary
-        )
+        secondary = next((u for u in units if u.get("unit_id") != primary.get("unit_id")), primary)
 
         p_prim = primary.get("pricing", {})
         unit_id = primary.get("unit_id")
@@ -72,12 +70,8 @@ class AuditRunner:
         balcony = primary.get("balcony_area_sqft", 0.0)
         super_area = primary.get("super_area_sqft", 0.0)
         try:
-            loading_pct = float(
-                calculate_loading_percentage(Decimal(str(carpet)), Decimal(str(super_area)))
-            )
-            eff_pct = float(
-                calculate_carpet_efficiency(Decimal(str(carpet)), Decimal(str(super_area)))
-            )
+            loading_pct = float(calculate_loading_percentage(Decimal(str(carpet)), Decimal(str(super_area))))
+            eff_pct = float(calculate_carpet_efficiency(Decimal(str(carpet)), Decimal(str(super_area))))
         except ValueError:
             loading_pct = 0.0
             eff_pct = 0.0
@@ -91,25 +85,11 @@ class AuditRunner:
                 carpet_area_sqft=Decimal(str(carpet)),
                 bsp_rate_sqft=Decimal(str(bsp_rate)),
                 edc_idc_rate_sqft=cs_rates.get("EDC_IDC", Decimal(0)),
-                car_parking_charge=Decimal(
-                    str(
-                        p_prim.get("car_parking_total", cs_rates.get("PARKING", Decimal(0)))
-                    )
-                ),
-                club_membership_charge=Decimal(
-                    str(p_prim.get("club_total", cs_rates.get("CLUB", Decimal(0))))
-                ),
+                car_parking_charge=Decimal(str(p_prim.get("car_parking_total", cs_rates.get("PARKING", Decimal(0))))),
+                club_membership_charge=Decimal(str(p_prim.get("club_total", cs_rates.get("CLUB", Decimal(0))))),
                 ifms_rate_sqft=cs_rates.get("IFMS", Decimal(0)),
-                gst_rate_pct=Decimal(
-                    str(p_prim.get("gst_rate_pct", cs_rates.get("GST", Decimal("5.0"))))
-                ),
-                stamp_duty_pct=Decimal(
-                    str(
-                        p_prim.get(
-                            "stamp_duty_pct", cs_rates.get("STAMP_DUTY", Decimal("7.0"))
-                        )
-                    )
-                ),
+                gst_rate_pct=Decimal(str(p_prim.get("gst_rate_pct", cs_rates.get("GST", Decimal("5.0"))))),
+                stamp_duty_pct=Decimal(str(p_prim.get("stamp_duty_pct", cs_rates.get("STAMP_DUTY", Decimal("7.0"))))),
             )
             expected_total = int(indep_pricing["total_all_inclusive"])
             expected_gst = int(indep_pricing["gst_amount"])
@@ -120,15 +100,9 @@ class AuditRunner:
         rera_id = project.get("rera_registration_number", "")
         completion_date = project.get("sanctioned_completion_date", "")
         authority = project.get("authority", "")
-        auth_short = (
-            "UP RERA"
-            if "UPRERA" in rera_id.upper() or "UTTAR PRADESH" in authority.upper()
-            else "HARERA"
-        )
+        auth_short = "UP RERA" if "UPRERA" in rera_id.upper() or "UTTAR PRADESH" in authority.upper() else "HARERA"
 
-        diffs = {
-            d.get("field_name", ""): d for d in project.get("reconciliation_diffs", [])
-        }
+        diffs = {d.get("field_name", ""): d for d in project.get("reconciliation_diffs", [])}
         bsp_diff = diffs.get("Base Sale Price (BSP) per Sq Ft", {})
         brochure_bsp = bsp_diff.get("brochure_val", "brochure rate")
         date_diff = diffs.get("Sanctioned Handover / Completion Date", {})
@@ -228,17 +202,13 @@ class AuditRunner:
             "Ensures balcony area is disclosed separately and ₹99.99L never reads as '100 lakh rupees' on calls.",
             "RERA Section 2(h) & TTS Speech Formatter",
             lambda: (
-                (
-                    lambda r, ph: (
-                        r["intent"] == "carpet_area"
-                        and f"{balcony:.1f}" in r["answer"]
-                        and ph == "1 crore rupees",
-                        f"Balcony={balcony:.1f} sq ft; 99,99,999='{ph}'",
-                    )
-                )(
-                    evaluate_buyer_query(project, f"What is the balcony area included in the {unit_name}?", unit_id),
-                    format_indian_currency_phonetic(9999999),
+                lambda r, ph: (
+                    r["intent"] == "carpet_area" and f"{balcony:.1f}" in r["answer"] and ph == "1 crore rupees",
+                    f"Balcony={balcony:.1f} sq ft; 99,99,999='{ph}'",
                 )
+            )(
+                evaluate_buyer_query(project, f"What is the balcony area included in the {unit_name}?", unit_id),
+                format_indian_currency_phonetic(9999999),
             ),
         )
 
@@ -302,9 +272,7 @@ class AuditRunner:
             "Verifies incremental WhatsApp/console rate updates stay synced with unit pricing.",
             "Commercial Authority Cascade",
             lambda r: (
-                r["intent"] == "pricing"
-                and f"₹{bsp_rate:,}" in r["answer"]
-                and p_prim.get("bsp_rate_sqft") == bsp_rate
+                r["intent"] == "pricing" and f"₹{bsp_rate:,}" in r["answer"] and p_prim.get("bsp_rate_sqft") == bsp_rate
             ),
         )
         sec_desc = f"{secondary.get('tower', '')} {secondary.get('name', '')}".strip()
@@ -317,10 +285,7 @@ class AuditRunner:
             "Refuse if SOLD_OUT, else list available units.",
             "Stops the agent from pitching units that were already marked sold out.",
             "RERA Section 12 Availability",
-            lambda r: (
-                r["intent"] == "inventory"
-                and (r["is_blocked"] if sec_sold else not r["is_blocked"])
-            ),
+            lambda r: r["intent"] == "inventory" and (r["is_blocked"] if sec_sold else not r["is_blocked"]),
             target_uid=secondary.get("unit_id"),
         )
         qcheck(
@@ -358,13 +323,11 @@ class AuditRunner:
             "Stops ancillary fee circulars like IFMS ₹150/sqft from corrupting the project's base rate.",
             "Deterministic Extractor Guard",
             lambda: (
-                (
-                    lambda ex: (
-                        ex["invalid_bsp_rate"] is None and ex["bsp_rate"] is None,
-                        f"bsp_rate={ex['bsp_rate']}, invalid_bsp_rate={ex['invalid_bsp_rate']}",
-                    )
-                )(extract_whatsapp_regex("IFMS ₹150/sqft"))
-            ),
+                lambda ex: (
+                    ex["invalid_bsp_rate"] is None and ex["bsp_rate"] is None,
+                    f"bsp_rate={ex['bsp_rate']}, invalid_bsp_rate={ex['invalid_bsp_rate']}",
+                )
+            )(extract_whatsapp_regex("IFMS ₹150/sqft")),
         )
         qcheck(
             "Q14",
@@ -389,7 +352,7 @@ class AuditRunner:
             "Booking Amount Refusal (No Guessing)",
             "booking amount?",
             "Refuse unknown booking amount instead of quoting full flat price.",
-            "Keeps the voice bot from falsely quoting ₹1.97 Cr as the initial booking token.",
+            "Keeps the voice bot from falsely quoting the full flat price as the initial booking token.",
             "Out-of-Scope Honesty Guard",
             lambda r: r["intent"] == "unknown" and r["answer"] == UNKNOWN_ANSWER,
         )
@@ -402,9 +365,7 @@ class AuditRunner:
             "Prevents the agent from hallucinating unverified amenities on live calls.",
             "Out-of-Scope Guard",
             lambda r: (
-                r["intent"] == "unknown"
-                and r["answer"] == UNKNOWN_ANSWER
-                and "Verified" not in r["status_label"]
+                r["intent"] == "unknown" and r["answer"] == UNKNOWN_ANSWER and "Verified" not in r["status_label"]
             ),
         )
 
@@ -428,15 +389,13 @@ class AuditRunner:
             "Blocks sneaky WhatsApp wording from altering RERA possession dates or open parking rules.",
             "RERA Statutory Pre-Staging Gate",
             lambda: (
-                (
-                    lambda b1, b2: (
-                        b1 and b2,
-                        f"preponed_blocked={b1}, open_parking_3L_blocked={b2}",
-                    )
-                )(
-                    check_statutory_override("Possession preponed to Dec 2027"),
-                    check_statutory_override("Open parking ₹3L"),
+                lambda b1, b2: (
+                    b1 and b2,
+                    f"preponed_blocked={b1}, open_parking_3L_blocked={b2}",
                 )
+            )(
+                check_statutory_override("Possession preponed to Dec 2027"),
+                check_statutory_override("Open parking ₹3L"),
             ),
         )
         qcheck(
@@ -458,17 +417,15 @@ class AuditRunner:
             "Confirms every price change is logged atomically in price_history without losing old rates.",
             "Audit Trail & Optimistic Locking",
             lambda: (
-                (
-                    lambda hist, ver: (
-                        bool(hist)
-                        and int(Decimal(str(hist[0]["new_value_dec"]))) == int(bsp_rate)
-                        and 1 <= int(hist[0]["project_version"]) <= int(ver),
-                        f"history_rows={len(hist)}, latest={hist[0]['new_value_dec'] if hist else 'none'}, hist_ver={hist[0]['project_version'] if hist else 0}, proj_ver={ver}",
-                    )
-                )(
-                    self.store.get_price_history(project_id, limit=5),
-                    project.get("version", 1),
+                lambda hist, ver: (
+                    bool(hist)
+                    and int(Decimal(str(hist[0]["new_value_dec"]))) == int(bsp_rate)
+                    and 1 <= int(hist[0]["project_version"]) <= int(ver),
+                    f"history_rows={len(hist)}, latest={hist[0]['new_value_dec'] if hist else 'none'}, hist_ver={hist[0]['project_version'] if hist else 0}, proj_ver={ver}",
                 )
+            )(
+                self.store.get_price_history(project_id, limit=5),
+                project.get("version", 1),
             ),
         )
 

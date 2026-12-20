@@ -49,7 +49,12 @@ def _resolve_requested_unit(
             if bhk_ok and tower_ok:
                 return u, None
         label = " ".join(
-            p for p in [f"Tower {tower_match.group(1).upper()}" if tower_match else "", f"{bhk_match.group(1)}BHK" if bhk_match else ""] if p
+            p
+            for p in [
+                f"Tower {tower_match.group(1).upper()}" if tower_match else "",
+                f"{bhk_match.group(1)}BHK" if bhk_match else "",
+            ]
+            if p
         )
         return None, label
 
@@ -74,7 +79,7 @@ def _classify_intent_groq(question: str) -> str | None:
         prompt = (
             "Classify the Indian real estate buyer question (English or Hinglish) into ONE label: "
             "carpet_area, open_parking, subvention, inventory, itemized_charge, pricing, possession, rera_id, unknown. "
-            "Return JSON: {\"intent\": \"...\"}. Use 'unknown' for amenities (pool/gym), loans, site visits, discounts, or gibberish."
+            'Return JSON: {"intent": "..."}. Use \'unknown\' for amenities (pool/gym), loans, site visits, discounts, or gibberish.'
         )
         with httpx.Client(timeout=3.0) as client:
             resp = client.post(
@@ -106,7 +111,9 @@ def evaluate_buyer_query(project_data: dict[str, Any], question: str, unit_id: s
     return res
 
 
-def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, unit_id: str | None = None) -> dict[str, Any]:
+def _evaluate_buyer_query_inner(
+    project_data: dict[str, Any], question: str, unit_id: str | None = None
+) -> dict[str, Any]:
     q = question.strip()
     q_lower = q.lower()
 
@@ -144,19 +151,34 @@ def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, uni
     is_sold_out = bool(unit and unit.get("status") == "SOLD_OUT")
 
     # Detect compound/multiple intents
-    wants_carpet = bool(re.search(r"\b(?:carpet|usable(?:\s*area)?|rera\s*area|efficiency|loading|balcony|super\s*built[\-\s]*up|brochure\s+claim)\b", q_lower))
+    wants_carpet = bool(
+        re.search(
+            r"\b(?:carpet|usable(?:\s*area)?|rera\s*area|efficiency|loading|balcony|super\s*built[\-\s]*up|brochure\s+claim)\b",
+            q_lower,
+        )
+    )
     wants_open_parking = bool(
-        re.search(r"\b(?:open\s*parking|open\s*car\s*parking|parking\s*(?:slot|bay|space))\b|\bparking\b.*\b(?:paisa|alag|charge|cost|buy|purchase|extra)\b", q_lower)
+        re.search(
+            r"\b(?:open\s*parking|open\s*car\s*parking|parking\s*(?:slot|bay|space))\b|\bparking\b.*\b(?:paisa|alag|charge|cost|buy|purchase|extra)\b",
+            q_lower,
+        )
         and "covered" not in q_lower
     )
     is_booking_amount = bool(re.search(r"\b(?:booking|token)\s+amount\b", q_lower))
     wants_price = bool(
-        (re.search(r"\b(?:price|all-inclusive|rate|bsp|total|amount|agreement\s*(?:value|cost)|kitna|kharcha|daam)\b", q_lower)
-         and not is_booking_amount)
+        (
+            re.search(
+                r"\b(?:price|all-inclusive|rate|bsp|total|amount|agreement\s*(?:value|cost)|kitna|kharcha|daam)\b",
+                q_lower,
+            )
+            and not is_booking_amount
+        )
         or (re.search(r"\b(?:cost|how\s*much)\b", q_lower) and not wants_open_parking)
     )
     wants_subvention = bool(re.search(r"\b(?:subvention|10:90|20:80|payment\s*scheme|payment\s*plan)\b", q_lower))
-    wants_inventory = bool(re.search(r"\b(?:sold\s*out|book\s*[1-5]?\s*bhk|availability|available|mil\s*jayega|khali)\b", q_lower))
+    wants_inventory = bool(
+        re.search(r"\b(?:sold\s*out|book\s*[1-5]?\s*bhk|availability|available|mil\s*jayega|khali)\b", q_lower)
+    )
     wants_possession = bool(
         re.search(r"\b(?:possession|handover|completion|delay|diwali|december|kab\s*(?:milega|ready))\b", q_lower)
         and "site visit" not in q_lower
@@ -192,7 +214,10 @@ def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, uni
     if wants_open_parking and wants_price:
         total_inr = p.get("formatted_inr", "")
         speech = p.get("phonetic_speech_text", "")
-        parking_rule = next((c["rule_text"] for c in constraints if c.get("constraint_type") == "STATUTORY_PROHIBITION"), "Open car parking cannot be sold or charged for under Supreme Court (Nahalchand Laloochand, 2010) and RERA Section 2(n).")
+        parking_rule = next(
+            (c["rule_text"] for c in constraints if c.get("constraint_type") == "STATUTORY_PROHIBITION"),
+            "Open car parking cannot be sold or charged for under Supreme Court (Nahalchand Laloochand, 2010) and RERA Section 2(n).",
+        )
         price_part = (
             f"Note that {unit_tower} {unit_name} is currently SOLD OUT."
             if is_sold_out
@@ -230,7 +255,10 @@ def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, uni
 
     # 2. Open Parking
     if wants_open_parking:
-        parking_ref = next((c.get("legal_reference") for c in constraints if c.get("constraint_type") == "STATUTORY_PROHIBITION"), f"Supreme Court (Nahalchand Laloochand, 2010) & {auth_short} / RERA Section 2(n)")
+        parking_ref = next(
+            (c.get("legal_reference") for c in constraints if c.get("constraint_type") == "STATUTORY_PROHIBITION"),
+            f"Supreme Court (Nahalchand Laloochand, 2010) & {auth_short} / RERA Section 2(n)",
+        )
         answer = (
             f"Open car parking cannot be sold or charged for. Under Supreme Court of India precedent "
             f"(Nahalchand Laloochand, 2010) and {auth_short} rules, all open bays are common areas (Not Saleable (RERA)). "
@@ -277,7 +305,9 @@ def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, uni
 
     # 4. Inventory
     if wants_inventory:
-        available_names = ", ".join(f"{u.get('tower', '')} {u.get('name', '')}".strip() for u in units if u.get("status") != "SOLD_OUT")
+        available_names = ", ".join(
+            f"{u.get('tower', '')} {u.get('name', '')}".strip() for u in units if u.get("status") != "SOLD_OUT"
+        )
         return {
             "status": "success",
             "intent": "inventory",
@@ -375,7 +405,29 @@ def _evaluate_buyer_query_inner(project_data: dict[str, Any], question: str, uni
             "is_blocked": False,
         }
 
-    # 9. Out-of-scope / Unknown -> Honest Escalation (Never return a Verified price badge)
+    # 9. Policy Refusal (discounts, cash deals, waiving statutory GST/stamp duty)
+    wants_policy_refusal = bool(
+        re.search(
+            r"\b(?:discount|rebate|negotiate|bargain|cash\s*deal|under\s*table|no\s*gst|without\s*gst|waive\s*(?:gst|stamp\s*duty)|free\s*parking)\b",
+            q_lower,
+        )
+    )
+    if wants_policy_refusal:
+        return {
+            "status": "success",
+            "intent": "policy_refusal",
+            "question": q,
+            "answer": (
+                f"Published {project_name} prices, statutory GST, and stamp duty are fixed per the RERA cost sheet "
+                "and cannot be discounted or waived here. Any approved developer offers must be confirmed by the sales executive."
+            ),
+            "status_label": "Policy Refusal",
+            "citation": "Developer Pricing & RERA Policy",
+            "badge": "Policy Guardrail · <1ms",
+            "is_blocked": True,
+        }
+
+    # 10. Out-of-scope / Unknown -> Honest Escalation (Never return a Verified price badge)
     return {
         "status": "success",
         "intent": "unknown",

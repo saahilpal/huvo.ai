@@ -200,9 +200,14 @@ class TruthStore:
             (project_id,),
         ).fetchone()
         old_bsp = prev_row["active_bsp_rate_sqft"] if prev_row else 0
-        new_version = (int(prev_row["version"]) + (0 if already_logged else 1)) if prev_row else 1
+        has_history = conn.execute(
+            "SELECT 1 FROM price_history WHERE project_id = ? LIMIT 1",
+            (project_id,),
+        ).fetchone()
+        will_log_history = (not prev_row or not has_history or int(old_bsp) != int(new_bsp)) and not already_logged
+        new_version = (int(prev_row["version"]) + (1 if will_log_history else 0)) if prev_row else 1
 
-        # 1. Update project (increment optimistic lock version unless already bumped in tx)
+        # 1. Update project (increment optimistic lock version only when price_history advances)
         conn.execute(
             f"""
             INSERT INTO projects (
@@ -221,7 +226,7 @@ class TruthStore:
                 whatsapp_broadcast_text = excluded.whatsapp_broadcast_text,
                 whatsapp_timestamp = excluded.whatsapp_timestamp,
                 updated_at = excluded.updated_at,
-                version = {"projects.version" if already_logged else "projects.version + 1"}
+                version = {"projects.version + 1" if will_log_history else "projects.version"}
         """,
             (
                 project_id,
@@ -332,11 +337,7 @@ class TruthStore:
             )
 
         # 5. Append-only price_history on BSP change, initial seed, or missing baseline row
-        has_history = conn.execute(
-            "SELECT 1 FROM price_history WHERE project_id = ? LIMIT 1",
-            (project_id,),
-        ).fetchone()
-        if (not prev_row or not has_history or int(old_bsp) != int(new_bsp)) and not already_logged:
+        if will_log_history:
             conn.execute(
                 """
                 INSERT INTO price_history (
