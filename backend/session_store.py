@@ -306,6 +306,7 @@ def rehydrate_session_store(store: TruthStore, snapshot: dict[str, Any]) -> None
                 ),
             )
 
+        min_rehydrated_by_project: dict[str, float] = {}
         for h in snapshot.get("price_history", []):
             conn.execute(
                 """
@@ -328,6 +329,16 @@ def rehydrate_session_store(store: TruthStore, snapshot: dict[str, Any]) -> None
                     h["project_version"],
                     h["created_at"],
                 ),
+            )
+            pid = h["project_id"]
+            ts = float(h["created_at"])
+            if pid not in min_rehydrated_by_project or ts < min_rehydrated_by_project[pid]:
+                min_rehydrated_by_project[pid] = ts
+
+        for pid, min_ts in min_rehydrated_by_project.items():
+            conn.execute(
+                "UPDATE price_history SET created_at = MIN(created_at, ?) WHERE project_id = ? AND source = 'seed'",
+                (min_ts - 1.0, pid),
             )
 
         for ev in snapshot.get("events", []):

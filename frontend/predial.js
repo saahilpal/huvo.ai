@@ -106,6 +106,7 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       document.getElementById('tabCsvBtn').classList.remove('active');
       document.getElementById('panelSingle').classList.remove('hidden');
       document.getElementById('panelCsv').classList.add('hidden');
+      renderDecisions([], 'Live Decisions');
       refreshLive();
     });
 
@@ -245,6 +246,7 @@ const CAMPAIGN_ID = 'CMP-GGM-01';
       await fetch('/api/v1/demo/reset', { method: 'POST' });
       complaintSeq = 1;
       lastDryRunResults = null;
+      initDefaults();
       document.getElementById('phoneInput').value = '+919876543210';
       document.getElementById('proofRefInput').value = '99acres-lead-101';
       document.getElementById('complaintPhoneInput').value = '+919811110001';
